@@ -16,19 +16,35 @@ import { createHudGfx, updateHud } from './render/hud-gfx'
 import { updateEffects } from './render/effects-gfx'
 import { initInputListeners, captureInput, DEFAULT_KEYS, getMouseAimAngle } from './systems/input'
 import type { InputFrame } from './core/types'
+import { createLockstepBuffer, addInputFrame, getInputsForTick } from './net/lockstep'
+import type { RoomState } from './net/party'
+import { sendInput } from './net/party'
 import * as PIXI from 'pixi.js'
 
 async function main() {
   await initRapier()
 
+  const isOnline = new URLSearchParams(location.search).has('online')
+
+  if (isOnline) {
+    const { showLobby } = await import('./ui/lobby')
+    showLobby(async (seed, _map, playerOrder) => {
+      await startGame(playerOrder, seed, true)
+    })
+    return
+  }
+
+  await startGame(['p1', 'p2'], Date.now(), false)
+}
+
+async function startGame(playerOrder: string[], seed: number, online: boolean, roomState?: RoomState) {
   const canvas = document.getElementById('canvas') as HTMLCanvasElement
   const app = createPixiApp(canvas)
   const vp = createViewport(app)
   const hud = createHudGfx(vp.hud)
 
   const mapMeta = await fetch('/maps/dome.json').then(r => r.json())
-  const prng = makePrng(Date.now())
-  const playerOrder = ['p1', 'p2']
+  const prng = makePrng(seed)
   const world = createWorld(mapMeta.gravity ?? 600, playerOrder, prng)
 
   const loadedMap = await loadMap(mapMeta, world.rapier)
@@ -63,8 +79,24 @@ async function main() {
   let mouseX = 0, mouseY = 0
   canvas.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY })
 
-  // Two local players share the keyboard with the same keys (demo mode)
-  // In networked mode this is replaced by lockstep inputs
+  // Lockstep buffer for networked mode
+  const lockstepBuf = online ? createLockstepBuffer(playerOrder) : null
+  const myPlayerId = online && roomState ? roomState.myId ?? playerOrder[0] : playerOrder[0]
+
+  // Wire incoming peer inputs into the lockstep buffer
+  if (online && roomState && lockstepBuf) {
+    const origOnMessage = roomState.socket.onmessage
+    void origOnMessage
+    roomState.socket.addEventListener('message', (ev) => {
+      try {
+        const msg = JSON.parse(ev.data)
+        if (msg.t === 'input' && msg.playerId !== myPlayerId) {
+          addInputFrame(lockstepBuf, msg.playerId, msg.tick, msg.frame)
+        }
+      } catch { /* ignore */ }
+    })
+  }
+
   function getLocalInputs(_tick: number): Map<string, InputFrame> | null {
     const ts = world.turnState
     const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId
@@ -88,6 +120,33 @@ async function main() {
       }
     }
     return allInputs
+  }
+
+  function getNetworkInputs(tick: number): Map<string, InputFrame> | null {
+    if (!lockstepBuf || !roomState) return null
+    const ts = world.turnState
+    const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId
+      : ts.t === 'Retreat' ? ts.playerId : null
+
+    if (activePlayerId === myPlayerId) {
+      const activeFrog = [...world.frogs.values()].find(f => f.playerId === myPlayerId)
+      const frogBody = activeFrog ? world.rapier.getRigidBody(activeFrog.rapierBodyHandle) : null
+      const frogScreenX = frogBody
+        ? (frogBody.translation().x * cam.zoom + vp.layers[0].parent!.x)
+        : mouseX
+      const frogScreenY = frogBody
+        ? (frogBody.translation().y * cam.zoom + vp.layers[0].parent!.y)
+        : mouseY
+      const angle = getMouseAimAngle(mouseX, mouseY, frogScreenX, frogScreenY)
+      const frame = captureInput(DEFAULT_KEYS, angle)
+      addInputFrame(lockstepBuf, myPlayerId, tick, frame)
+      sendInput(roomState, myPlayerId, tick, frame)
+    } else {
+      // Add empty input for non-active local player slot
+      const empty: InputFrame = { left:false, right:false, jump:false, fire:false, release:false, aimAngle:0, elongate:false, contract:false, forfeit:false }
+      addInputFrame(lockstepBuf, myPlayerId, tick, empty)
+    }
+    return getInputsForTick(lockstepBuf, tick)
   }
 
   const systems = [
@@ -115,7 +174,7 @@ async function main() {
   startLoop({
     world,
     systems,
-    getInputs: getLocalInputs,
+    getInputs: online ? getNetworkInputs : getLocalInputs,
     onStall: () => {},
     render: (_alpha) => {
       syncRender(world, vp, cam)
