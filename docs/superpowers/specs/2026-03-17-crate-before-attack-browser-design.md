@@ -386,7 +386,9 @@ type TurnState =
 
 type TurnPhase =
   | { t: 'Moving' }
-  | { t: 'WeaponSelected'; weapon: WeaponType }
+  | { t: 'WeaponSelected'; weapon: WeaponType; chargeFrames: number }
+    // chargeFrames: incremented each tick while active player's InputFrame has fire === true
+    // reset to 0 when fire is released; used by Golf Club for resolveAtTick calculation
   | { t: 'Fired'; resolveAtTick: number | null }
     // resolveAtTick: tick at which Fired → Retreat transition occurs
 ```
@@ -472,8 +474,8 @@ explodeAt(pos: Vec2, radius: number, damage: number, world: World): void
 ### Crate Collection
 
 - Crate collider: `ball(12)`, dynamic
-- Collision event with frog body during active player's turn → `Collected`, weapon assigned, crate destroyed
-- Collision with non-active frog → ignored (only active player can collect)
+- Collision event with frog body: collection only triggers if `turnState.t === 'PlayerTurn'` AND the frog is the active player AND `phase.t === 'Moving' || phase.t === 'WeaponSelected'` → `Collected`, weapon assigned, crate destroyed
+- All other frog-crate collisions (non-active player, Retreat phase, ResolvingPhysics) → ignored; crate remains on map
 
 ---
 
