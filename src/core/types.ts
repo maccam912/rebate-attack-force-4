@@ -1,0 +1,114 @@
+// ── Primitives ───────────────────────────────────────────────────
+export type Vec2 = { x: number; y: number }
+
+// ── Input ────────────────────────────────────────────────────────
+export type InputFrame = {
+  left: boolean
+  right: boolean
+  jump: boolean
+  fire: boolean
+  release: boolean
+  /** uint16: encode = Math.round(angle / (2*Math.PI) * 65536) % 65536 */
+  aimAngle: number
+  elongate: boolean
+  contract: boolean
+  forfeit: boolean
+}
+
+export const EMPTY_INPUT: InputFrame = {
+  left: false, right: false, jump: false, fire: false, release: false,
+  aimAngle: 0, elongate: false, contract: false, forfeit: false,
+}
+
+// ── Tongue ───────────────────────────────────────────────────────
+export type TonguePhase =
+  | { t: 'Idle' }
+  | { t: 'Travelling'; tipPos: Vec2; direction: Vec2 }
+  | { t: 'Attached'; anchorPos: Vec2; restLength: number; totalLength: number; wrapPoints: Vec2[] }
+
+// ── Frog ─────────────────────────────────────────────────────────
+export type PawnState =
+  | { t: 'Idle' }
+  | { t: 'Walk' }
+  | { t: 'Jump' }
+  | { t: 'Flight'; hurt: boolean }
+  | { t: 'Tongue'; phase: TonguePhase }
+  | { t: 'Dead' }
+
+export type WeaponType = 'bazooka' | 'grenade' | 'shotgun' | 'dynamite' | 'golfclub'
+
+export type Frog = {
+  id: string
+  playerId: string
+  hp: number
+  state: PawnState
+  weapon: WeaponType | null
+  rapierBodyHandle: number
+  color: number  // hex color
+}
+
+// ── Crate ────────────────────────────────────────────────────────
+export type CrateState =
+  | { t: 'Falling' }
+  | { t: 'Landed' }
+  | { t: 'Collected'; byPlayer: string }
+
+export type Crate = {
+  id: string
+  state: CrateState
+  rapierBodyHandle: number
+}
+
+// ── Projectile ───────────────────────────────────────────────────
+export type ProjectileState =
+  | { t: 'Flying'; fuseRemaining: number | null }
+  | { t: 'Exploded'; tick: number }
+
+export type Projectile = {
+  id: string
+  weapon: 'bazooka' | 'grenade'
+  state: ProjectileState
+  rapierBodyHandle: number
+}
+
+// ── Dynamite ─────────────────────────────────────────────────────
+export type DynamiteState =
+  | { t: 'Placed'; fuseRemaining: number }
+  | { t: 'Exploded'; tick: number }
+
+export type Dynamite = {
+  id: string
+  state: DynamiteState
+  pos: Vec2  // static position, no Rapier body needed
+}
+
+// ── Turn ─────────────────────────────────────────────────────────
+export type TurnPhase =
+  | { t: 'Moving' }
+  | { t: 'WeaponSelected'; weapon: WeaponType; chargeFrames: number }
+  | { t: 'Fired'; resolveAtTick: number | null }
+
+export type TurnState =
+  | { t: 'WaitingForInputs' }
+  | { t: 'PlayerTurn'; playerId: string; ticksRemaining: number; phase: TurnPhase }
+  | { t: 'Retreat'; playerId: string; ticksRemaining: number }
+  | { t: 'ResolvingPhysics'; ticksRemaining: number }
+  | { t: 'GameOver'; winner: string }
+
+// ── Map ──────────────────────────────────────────────────────────
+export type MapMeta = {
+  name: string
+  image: string
+  sky?: string
+  gravity?: number
+  spawnRegions?: { x: number; y: number; w: number; h: number }[]
+}
+
+// ── Network ──────────────────────────────────────────────────────
+export type Msg =
+  | { t: 'welcome'; hostId: string; yourId: string }
+  | { t: 'ready'; name: string }
+  | { t: 'start'; seed: number; map: string; playerOrder: string[] }
+  | { t: 'input'; tick: number; playerId: string; frame: InputFrame }
+  | { t: 'restart'; seed: number }
+  | { t: 'desync'; tick: number; hash: number }
