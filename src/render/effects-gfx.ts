@@ -13,7 +13,7 @@ const active: DamageNumber[] = []
 export function spawnDamageNumber(parent: PIXI.Container, pos: Vec2, damage: number): void {
   let dn = pool.pop()
   if (!dn) {
-    dn = { text: new PIXI.Text('', { fontSize: 16, fill: 0xffffff, fontWeight: 'bold' }), vy: 0, life: 0 }
+    dn = { text: new PIXI.Text({ text: '', style: { fontSize: 16, fill: 0xffffff, fontWeight: 'bold' } }), vy: 0, life: 0 }
   }
   dn.text.text = `-${Math.round(damage)}`
   dn.text.x = pos.x
@@ -51,8 +51,7 @@ export function updateEffects(): void {
     const ex = explosions[i]
     ex.radius = ex.maxRadius * (1 - ex.life / 20)
     ex.g.clear()
-    ex.g.lineStyle(2, 0xff8800, ex.life / 20)
-    ex.g.drawCircle(0, 0, ex.radius)
+    ex.g.circle(0, 0, ex.radius).stroke({ width: 2, color: 0xff8800, alpha: ex.life / 20 })
     ex.life--
     if (ex.life <= 0) {
       ex.g.parent?.removeChild(ex.g)

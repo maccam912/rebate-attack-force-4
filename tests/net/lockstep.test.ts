@@ -3,7 +3,7 @@ import { createLockstepBuffer, addInputFrame, getInputsForTick, markPlayerDiscon
 import type { InputFrame } from '../../src/core/types'
 import { EMPTY_INPUT } from '../../src/core/types'
 
-const frame = (fire = false): InputFrame => ({ ...EMPTY_INPUT, fire })
+const frame = (mouseDown = false): InputFrame => ({ ...EMPTY_INPUT, mouseDown })
 
 describe('createLockstepBuffer', () => {
   it('returns null for tick 0 before any frames added', () => {
@@ -20,8 +20,8 @@ describe('addInputFrame + getInputsForTick', () => {
     addInputFrame(buf, 'p2', 0, frame(false))
     const result = getInputsForTick(buf, 0)
     expect(result).not.toBeNull()
-    expect(result!.get('p1')!.fire).toBe(true)
-    expect(result!.get('p2')!.fire).toBe(false)
+    expect(result!.get('p1')!.mouseDown).toBe(true)
+    expect(result!.get('p2')!.mouseDown).toBe(false)
   })
 
   it('returns null for a future tick even if one player submitted', () => {

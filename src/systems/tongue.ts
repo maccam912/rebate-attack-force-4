@@ -2,10 +2,11 @@ import RAPIER from '@dimforge/rapier2d-compat'
 import type { Vec2, InputFrame, Frog } from '../core/types'
 import type { World } from '../core/world'
 import { PHYSICS_STEP, TONGUE_SPEED, MAX_TONGUE_LENGTH, BUNGEE_FACTOR } from '../core/loop'
+import { FROG_RADIUS } from '../entities/frog'
 
 const BUNGEE_SPRING = 0.08
 const ELONGATE_RATE = 3
-const SWING_IMPULSE = 0.15
+const SWING_IMPULSE = 4.5
 
 /** Returns new tip position, or null if max length exceeded. tipPos is relative to frog mouth (origin). */
 export function advanceTongueTip(
@@ -51,11 +52,17 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
   if (frog.state.t === 'Dead') return
 
   if (frog.state.t !== 'Tongue') {
-    if (!input.fire) return
+    if (!input.mouseDown) return
+    // Don't fire tongue while a shot is already in flight, or during brief post-fire cooldown
+    const ts = world.turnState
+    if (ts.t === 'PlayerTurn' && ts.phase.t === 'Fired') return
+    if (world.tick - world.lastWeaponFiredTick < 30) return
     const angle = (input.aimAngle / 65536) * 2 * Math.PI
     const dir: Vec2 = { x: Math.cos(angle), y: Math.sin(angle) }
     const pos = world.rapier.getRigidBody(frog.rapierBodyHandle).translation()
-    frog.state = { t: 'Tongue', phase: { t: 'Travelling', tipPos: { x: pos.x, y: pos.y }, direction: dir } }
+    // Start tip just outside frog's collider so the first ray cast doesn't hit the frog itself
+    const tipStart = { x: pos.x + dir.x * (FROG_RADIUS + 2), y: pos.y + dir.y * (FROG_RADIUS + 2) }
+    frog.state = { t: 'Tongue', phase: { t: 'Travelling', tipPos: tipStart, direction: dir } }
     return
   }
 
@@ -87,7 +94,7 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
   }
 
   if (phase.t === 'Attached') {
-    if (input.release) { detachJoint(frog, world); frog.state = { t: 'Flight', hurt: false }; return }
+    if (!input.mouseDown) { detachJoint(frog, world); frog.state = { t: 'Flight', hurt: false }; return }
 
     if (phase.restLength > phase.totalLength) {
       phase.restLength = Math.max(phase.totalLength, phase.restLength - (phase.restLength - phase.totalLength) * BUNGEE_SPRING)
@@ -105,17 +112,8 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
     if (input.left)  frogBody.applyImpulse({ x: -tx * SWING_IMPULSE, y: -ty * SWING_IMPULSE }, true)
     if (input.right) frogBody.applyImpulse({ x:  tx * SWING_IMPULSE, y:  ty * SWING_IMPULSE }, true)
 
-    // Wrap point update using Rapier ray cast
-    const castRay = (a: Vec2, b: Vec2): Vec2 | null => {
-      const dir: Vec2 = { x: b.x - a.x, y: b.y - a.y }
-      const dist = Math.hypot(dir.x, dir.y)
-      if (dist < 1) return null
-      const normDir = { x: dir.x / dist, y: dir.y / dist }
-      const hit = world.rapier.castRay(new RAPIER.Ray(a, normDir), dist, true)
-      if (!hit) return null
-      return { x: a.x + normDir.x * hit.timeOfImpact, y: a.y + normDir.y * hit.timeOfImpact }
-    }
-    phase.wrapPoints = computeWrapPoints(frogPos, phase.anchorPos, phase.wrapPoints, castRay)
+    // Wrap points disabled — self-collision with frog body causes false hits
+    phase.wrapPoints = []
   }
 }
 
@@ -136,6 +134,13 @@ function detachJoint(frog: Frog, world: World): void {
   if (joint) { world.rapier.removeImpulseJoint(joint, true); jointHandles.delete(frog.id) }
   const ab = anchorBodies.get(frog.id)
   if (ab) { world.rapier.removeRigidBody(ab); anchorBodies.delete(frog.id) }
+}
+
+/** Force-release a frog's tongue (e.g. when the turn/retreat expires mid-swing). */
+export function releaseTongue(frog: Frog, world: World): void {
+  if (frog.state.t !== 'Tongue') return
+  detachJoint(frog, world)
+  frog.state = { t: 'Flight', hurt: false }
 }
 
 function refreshJoint(frog: Frog, phase: { anchorPos: Vec2; restLength: number }, world: World): void {

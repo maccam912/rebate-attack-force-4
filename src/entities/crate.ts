@@ -10,8 +10,8 @@ const WEAPONS: WeaponType[] = ['bazooka', 'grenade', 'shotgun', 'dynamite', 'gol
 let crateSeq = 0
 
 export function spawnCrate(world: World, mapWidth: number): Crate {
-  const x = randInt(world.prng, 50, mapWidth - 50)
-  const y = -30  // above map top
+  const x = randInt(world.prng, 100, mapWidth - 100)
+  const y = Math.floor(world.mapH * 0.45)  // inside map, above floor
 
   const body = world.rapier.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y)

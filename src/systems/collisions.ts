@@ -84,9 +84,14 @@ export function handleCollisions(world: World): void {
       : ts.t === 'Retreat' ? 'Retreat'
       : 'other'
 
+  // Collision events give COLLIDER handles; resolve to rigid body handles
   const events: { handle1: number; handle2: number; started: boolean }[] = []
   world.eventQueue.drainCollisionEvents((h1, h2, started) => {
-    events.push({ handle1: h1, handle2: h2, started })
+    const rb1 = world.rapier.getCollider(h1).parent()?.handle
+    const rb2 = world.rapier.getCollider(h2).parent()?.handle
+    if (rb1 !== undefined && rb2 !== undefined) {
+      events.push({ handle1: rb1, handle2: rb2, started })
+    }
   })
 
   processCollisionEvents(

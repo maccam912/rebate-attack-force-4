@@ -12,14 +12,18 @@ export type World = {
   prng: () => number
   tick: number
   turnState: TurnState
+  mapW: number
+  mapH: number
+  lastWeaponFiredTick: number
 }
 
 export async function initRapier(): Promise<void> {
   await RAPIER.init()
 }
 
-export function createWorld(gravity: number, playerOrder: string[], prng: () => number): World {
+export function createWorld(gravity: number, playerOrder: string[], prng: () => number, mapW = 0, mapH = 0): World {
   const rapier = new RAPIER.World({ x: 0, y: gravity })
+  rapier.timestep = 1 / 120  // match PHYSICS_HZ so each step = 1/120s
   const eventQueue = new RAPIER.EventQueue(true)
   return {
     frogs: new Map(),
@@ -32,5 +36,8 @@ export function createWorld(gravity: number, playerOrder: string[], prng: () => 
     prng,
     tick: 0,
     turnState: { t: 'WaitingForInputs' },
+    mapW,
+    mapH,
+    lastWeaponFiredTick: -9999,
   }
 }

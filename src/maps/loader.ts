@@ -45,6 +45,12 @@ export async function loadMap(
     rapierWorld.createCollider(colliderDesc)
   }
 
+  // Add bounding colliders so nothing can escape the map boundaries
+  const hw = width / 2, hh = height / 2
+  rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(hw, 10).setTranslation(hw, height + 10))  // floor
+  rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(10, hh).setTranslation(-10, hh))           // left
+  rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(10, hh).setTranslation(width + 10, hh))    // right
+
   // Compute spawn candidates: surface points with clear space above
   const candidates = computeSpawnCandidates(contours, data, width)
 

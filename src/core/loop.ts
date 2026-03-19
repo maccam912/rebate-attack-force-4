@@ -9,7 +9,7 @@ export const MAX_RESOLVE_TICKS = 480
 export const STALL_TIMEOUT_TICKS = 360
 export const MAX_GOLF_CHARGE_TICKS = 120
 export const BUNGEE_FACTOR = 1.3
-export const TONGUE_SPEED = 800
+export const TONGUE_SPEED = 2400
 export const MAX_TONGUE_LENGTH = 600
 
 export type SystemFn = (world: World, inputs: Map<string, InputFrame>) => void

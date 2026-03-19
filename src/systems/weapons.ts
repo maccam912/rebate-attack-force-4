@@ -66,7 +66,8 @@ export function runWeaponsSystem(world: World, inputs: Map<string, InputFrame>):
   if (!input) { tickFusesInWorld(world); return }
 
   const phase = ts.phase
-  if (phase.t === 'WeaponSelected' && input.fire && phase.chargeFrames === 0) {
+  const isGrappling = activeFrog.state.t === 'Tongue' && activeFrog.state.phase.t === 'Attached'
+  if (phase.t === 'WeaponSelected' && input.jump && isGrappling) {
     fireWeapon(activeFrog, phase.weapon, input, phase.chargeFrames, world)
   }
 
@@ -77,6 +78,8 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
   const body = world.rapier.getRigidBody(frog.rapierBodyHandle)
   const pos = body.translation()
   const angle = (input.aimAngle / 65536) * 2 * Math.PI
+
+  world.lastWeaponFiredTick = world.tick
 
   switch (weapon) {
     case 'bazooka':

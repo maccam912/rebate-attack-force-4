@@ -3,20 +3,27 @@ import { EMPTY_INPUT } from '../core/types'
 
 export type PlayerKeyMap = {
   left: string; right: string; jump: string
-  fire: string; release: string
   elongate: string; contract: string
 }
 
 export const DEFAULT_KEYS: PlayerKeyMap = {
-  left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp',
-  fire: 'z', release: 'x', elongate: 'ArrowUp', contract: 'ArrowDown',
+  left: 'a', right: 'd', jump: 'Enter',
+  elongate: 's', contract: 'w',  // W shortens, S lengthens
 }
 
 const held = new Set<string>()
+let mouseButtonDown = false
 
-export function initInputListeners(): void {
+export function initInputListeners(canvas: HTMLCanvasElement): void {
   window.addEventListener('keydown', e => { held.add(e.key); e.preventDefault() })
   window.addEventListener('keyup', e => held.delete(e.key))
+  // Listen on the canvas directly with capture to ensure PixiJS doesn't swallow the events
+  canvas.addEventListener('pointerdown', () => { mouseButtonDown = true }, true)
+  canvas.addEventListener('pointerup',   () => { mouseButtonDown = false }, true)
+  canvas.addEventListener('pointerleave', () => { mouseButtonDown = false }, true)
+  // Fallback on window
+  window.addEventListener('mousedown', () => { mouseButtonDown = true })
+  window.addEventListener('mouseup',   () => { mouseButtonDown = false })
 }
 
 export function captureInput(
@@ -28,8 +35,7 @@ export function captureInput(
     left: held.has(keyMap.left),
     right: held.has(keyMap.right),
     jump: held.has(keyMap.jump),
-    fire: held.has(keyMap.fire),
-    release: held.has(keyMap.release),
+    mouseDown: mouseButtonDown,
     aimAngle: Math.round((aimAngle / (2 * Math.PI)) * 65536) % 65536,
     elongate: held.has(keyMap.elongate),
     contract: held.has(keyMap.contract),

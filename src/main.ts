@@ -9,6 +9,7 @@ import { updateAnimation, registerFrogGfx } from './systems/animation'
 import { createFrogGfx } from './render/frog-gfx'
 import { updateTongue } from './systems/tongue'
 import { runWeaponsSystem } from './systems/weapons'
+import { runMovementSystem } from './systems/movement'
 import { runPhysicsSystem } from './systems/physics'
 import { runTurnSystem, startPlayerTurn } from './systems/turns'
 import { spawnCrate } from './entities/crate'
@@ -39,7 +40,7 @@ async function main() {
 
 async function startGame(playerOrder: string[], seed: number, online: boolean, roomState?: RoomState) {
   const canvas = document.getElementById('canvas') as HTMLCanvasElement
-  const app = createPixiApp(canvas)
+  const app = await createPixiApp(canvas)
   const vp = createViewport(app)
   const hud = createHudGfx(vp.hud)
 
@@ -48,19 +49,41 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
   const world = createWorld(mapMeta.gravity ?? 600, playerOrder, prng)
 
   const loadedMap = await loadMap(mapMeta, world.rapier)
+  world.mapW = loadedMap.widthPx
+  world.mapH = loadedMap.heightPx
+
+  // Sky background — fills transparent pixels inside map bounds so outside (app bg) looks distinct
+  const skyBg = new PIXI.Graphics()
+  skyBg.rect(0, 0, loadedMap.widthPx, loadedMap.heightPx).fill(0x87ceeb)
+  vp.layers[0].addChild(skyBg)
 
   // Add terrain sprite
-  const terrainTex = PIXI.Texture.from(mapMeta.image)
+  const terrainTex = await PIXI.Assets.load(mapMeta.image)
   const terrainSprite = new PIXI.Sprite(terrainTex)
   vp.layers[0].addChild(terrainSprite)
 
-  const cam = createCamera(loadedMap.widthPx, loadedMap.heightPx)
+  // Faint map-boundary outline so players can see the edges
+  const mapBorder = new PIXI.Graphics()
+  mapBorder.rect(0, 0, loadedMap.widthPx, loadedMap.heightPx)
+    .stroke({ width: 3, color: 0x000000, alpha: 0.35 })
+  vp.layers[5].addChild(mapBorder)
 
-  // Spawn frogs
-  const spawns = loadedMap.spawnCandidates
+  const cam = createCamera(loadedMap.widthPx, loadedMap.heightPx, app)
+
+  // Spawn frogs — pick candidates spread evenly across x range
+  const allSpawns = loadedMap.spawnCandidates
+  const spawns: { x: number; y: number }[] = allSpawns.length > 0
+    ? (() => {
+        const sorted = [...allSpawns].sort((a, b) => a.x - b.x)
+        const count = playerOrder.length
+        return Array.from({ length: count }, (_, i) =>
+          sorted[Math.round(i * (sorted.length - 1) / Math.max(count - 1, 1))]
+        )
+      })()
+    : Array.from({ length: playerOrder.length }, (_, i) => ({ x: 200 + i * 400, y: 300 }))
   const frogIds: string[] = []
   for (let i = 0; i < playerOrder.length; i++) {
-    const spawn = spawns[i % spawns.length] ?? { x: 200 + i * 400, y: 300 }
+    const spawn = spawns[i] ?? { x: 200 + i * 400, y: 300 }
     const frog = createFrog(`frog-${i}`, playerOrder[i], i, spawn, world.rapier)
     world.frogs.set(frog.id, frog)
     frogIds.push(frog.id)
@@ -74,9 +97,10 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
   world.turnState = startPlayerTurn(playerOrder[0])
   spawnCrate(world, loadedMap.widthPx)
 
-  initInputListeners()
+  initInputListeners(canvas)
 
   let mouseX = 0, mouseY = 0
+  let lastAimAngle = 0
   canvas.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY })
 
   // Lockstep buffer for networked mode
@@ -114,9 +138,10 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
           ? (frogBody.translation().y * cam.zoom + vp.layers[0].parent!.y)
           : mouseY
         const angle = getMouseAimAngle(mouseX, mouseY, frogScreenX, frogScreenY)
+        lastAimAngle = angle
         allInputs.set(pid, captureInput(DEFAULT_KEYS, angle))
       } else {
-        allInputs.set(pid, { left:false, right:false, jump:false, fire:false, release:false, aimAngle:0, elongate:false, contract:false, forfeit:false })
+        allInputs.set(pid, { left:false, right:false, jump:false, mouseDown:false, aimAngle:0, elongate:false, contract:false, forfeit:false })
       }
     }
     return allInputs
@@ -143,7 +168,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
       sendInput(roomState, myPlayerId, tick, frame)
     } else {
       // Add empty input for non-active local player slot
-      const empty: InputFrame = { left:false, right:false, jump:false, fire:false, release:false, aimAngle:0, elongate:false, contract:false, forfeit:false }
+      const empty: InputFrame = { left:false, right:false, jump:false, mouseDown:false, aimAngle:0, elongate:false, contract:false, forfeit:false }
       addInputFrame(lockstepBuf, myPlayerId, tick, empty)
     }
     return getInputsForTick(lockstepBuf, tick)
@@ -156,6 +181,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
         if (input) updateTongue(frog, input, w)
       }
     },
+    runMovementSystem,
     runWeaponsSystem,
     runPhysicsSystem,
     runTurnSystem,
@@ -171,6 +197,9 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
     }
   })
 
+  // Temporary debug exposure
+  ;(window as any).__debug = { world, cam, vp }
+
   startLoop({
     world,
     systems,
@@ -178,11 +207,14 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
     onStall: () => {},
     render: (_alpha) => {
       syncRender(world, vp, cam)
-      updateAnimation(world)
+      updateAnimation(world, lastAimAngle)
       updateEffects()
       const sw = app.renderer.width / app.renderer.resolution
       const sh = app.renderer.height / app.renderer.resolution
-      updateHud(hud, world.frogs, world.turnState, sw, sh)
+      const ts = world.turnState
+      const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId : ts.t === 'Retreat' ? ts.playerId : null
+      const activeFrog = activePlayerId ? [...world.frogs.values()].find(f => f.playerId === activePlayerId) : null
+      updateHud(hud, world.frogs, world.turnState, sw, sh, activeFrog?.state.t)
     },
   })
 }

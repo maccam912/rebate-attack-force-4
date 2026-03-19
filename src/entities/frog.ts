@@ -20,7 +20,7 @@ export function createFrog(
   rapierWorld: RAPIER.World,
 ): Frog {
   const body = rapierWorld.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y).setLinearDamping(0.3)
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y).setLinearDamping(0.3).setCcdEnabled(true)
   )
   rapierWorld.createCollider(
     RAPIER.ColliderDesc.ball(FROG_RADIUS)

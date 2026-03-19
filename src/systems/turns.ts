@@ -1,6 +1,7 @@
 import type { TurnState, Frog, WeaponType, InputFrame } from '../core/types'
 import type { World } from '../core/world'
 import { TURN_TICKS, RETREAT_TICKS, MAX_RESOLVE_TICKS } from '../core/loop'
+import { releaseTongue } from './tongue'
 
 export function startPlayerTurn(playerId: string): TurnState {
   return { t: 'PlayerTurn', playerId, ticksRemaining: TURN_TICKS, phase: { t: 'Moving' } }
@@ -76,7 +77,7 @@ export function applyTurnInputs(world: World, inputs: Map<string, InputFrame>): 
 
   const phase = ts.phase
   if (phase.t === 'WeaponSelected') {
-    if (input.fire) {
+    if (input.jump) {
       phase.chargeFrames = Math.min(phase.chargeFrames + 1, 120)
     }
   }
@@ -122,5 +123,11 @@ export function runTurnSystem(world: World, inputs: Map<string, InputFrame>): vo
     ? (ts as any).playerId ?? ''
     : ''
 
+  const wasRetreat = ts.t === 'Retreat'
   world.turnState = tickTurns(world.turnState, world.playerOrder, world.frogs, prev)
+
+  // If retreat just ended, force-release any frog still swinging on their tongue
+  if (wasRetreat && world.turnState.t !== 'Retreat') {
+    for (const frog of world.frogs.values()) releaseTongue(frog, world)
+  }
 }

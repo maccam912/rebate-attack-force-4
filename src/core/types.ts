@@ -6,8 +6,7 @@ export type InputFrame = {
   left: boolean
   right: boolean
   jump: boolean
-  fire: boolean
-  release: boolean
+  mouseDown: boolean
   /** uint16: encode = Math.round(angle / (2*Math.PI) * 65536) % 65536 */
   aimAngle: number
   elongate: boolean
@@ -16,7 +15,7 @@ export type InputFrame = {
 }
 
 export const EMPTY_INPUT: InputFrame = {
-  left: false, right: false, jump: false, fire: false, release: false,
+  left: false, right: false, jump: false, mouseDown: false,
   aimAngle: 0, elongate: false, contract: false, forfeit: false,
 }
 
@@ -31,6 +30,7 @@ export type PawnState =
   | { t: 'Idle' }
   | { t: 'Walk' }
   | { t: 'Jump' }
+  | { t: 'ChargingJump'; ticksLeft: number }
   | { t: 'Flight'; hurt: boolean }
   | { t: 'Tongue'; phase: TonguePhase }
   | { t: 'Dead' }

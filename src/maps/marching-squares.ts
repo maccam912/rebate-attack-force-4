@@ -62,44 +62,52 @@ function msSegments(idx: number, T: Vec2, R: Vec2, B: Vec2, L: Vec2): [Vec2, Vec
     case 10: return [[L, B], [T, R]]  // saddle
     case 11: return [[R, T]]
     case 12: return [[L, R]]
-    case 13: return [[T, B]]  // note: same as 6 mirrored — correct per standard table
+    case 13: return [[B, R]]  // complement of case 2 (only br solid → R→B); reversed = B→R
     case 14: return [[L, B]]
     default: return []  // 0 and 15: all empty or all solid
   }
 }
 
 function chainEdges(edges: Map<string, [Vec2, Vec2]>): Vec2[][] {
+  // O(1) lookup: point key → edge key starting/ending there
+  const byStart = new Map<string, string>()
+  const byEnd   = new Map<string, string>()
+  for (const [key, [a, b]] of edges) {
+    byStart.set(`${a.x},${a.y}`, key)
+    byEnd.set(`${b.x},${b.y}`, key)
+  }
+
   const used = new Set<string>()
   const contours: Vec2[][] = []
 
-  for (const [startKey, [startA]] of edges) {
-    if (used.has(startKey)) continue
-    const contour: Vec2[] = [startA]
-    let current = startA
-    let remaining = edges.size
-
-    while (remaining-- > 0) {
-      let found = false
-      for (const [key, [a, b]] of edges) {
-        if (used.has(key)) continue
-        if (a.x === current.x && a.y === current.y) {
-          used.add(key)
-          contour.push(b)
-          current = b
-          found = true
-          break
-        }
-      }
-      if (!found) break
+  function buildChain(startKey: string): void {
+    const contour: Vec2[] = []
+    let key = startKey
+    while (key && !used.has(key)) {
+      const [a, b] = edges.get(key)!
+      if (contour.length === 0) contour.push(a)
+      contour.push(b)
+      used.add(key)
+      key = byStart.get(`${b.x},${b.y}`) ?? ''
     }
-
     if (contour.length >= 3) {
-      // Remove closing duplicate if the loop closed back to the start point
       const last = contour[contour.length - 1]
       const first = contour[0]
       if (last.x === first.x && last.y === first.y) contour.pop()
       contours.push(contour)
     }
+  }
+
+  // Pass 1: start from true chain heads (edges with no incoming predecessor)
+  for (const [key, [a]] of edges) {
+    if (used.has(key)) continue
+    const predKey = byEnd.get(`${a.x},${a.y}`)
+    if (!predKey || used.has(predKey)) buildChain(key)
+  }
+
+  // Pass 2: handle remaining edges (closed loops — every vertex has a predecessor)
+  for (const [key] of edges) {
+    if (!used.has(key)) buildChain(key)
   }
 
   return contours
