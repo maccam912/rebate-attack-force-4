@@ -1,6 +1,6 @@
 import type { World } from '../core/world'
 import type { FrogGfx } from '../render/frog-gfx'
-import { updateFrogGfx } from '../render/frog-gfx'
+import { updateFrogGfx, drawMouth } from '../render/frog-gfx'
 import type { Vec2 } from '../core/types'
 
 const frogGfxMap = new Map<string, FrogGfx>()
@@ -62,11 +62,35 @@ export function updateAnimation(world: World, activeAimAngle?: number): void {
     gfx.root.y = pos.y
     gfx.root.alpha = 1
 
+    // Tongue retract detection — must be before updateFrogGfx which overwrites prevStateT
+    const wasTongue = gfx.prevStateT === 'Tongue'
+
     const hurtFlight = frog.state.t === 'Flight' && frog.state.hurt
     const jumpCharge = frog.state.t === 'ChargingJump'
       ? 1 - frog.state.ticksLeft / 60
       : undefined
     updateFrogGfx(gfx, frog.color, vel, danger, pos,
       frog.state.t, hurtFlight, mouseDir, world.tick, jumpCharge)
+
+    // Tongue retract visual trigger
+    if (wasTongue && frog.state.t !== 'Tongue') {
+      gfx.tongueRetractTimer = 6
+    }
+    if (gfx.tongueRetractTimer > 0) gfx.tongueRetractTimer--
+
+    // Mouth
+    const tongueOut = frog.state.t === 'Tongue'
+    let tongueDir: Vec2 | null = null
+    if (frog.state.t === 'Tongue') {
+      const ph = frog.state.phase
+      if (ph.t === 'Travelling') {
+        tongueDir = ph.direction
+      } else if (ph.t === 'Attached') {
+        const dx = ph.anchorPos.x - pos.x, dy = ph.anchorPos.y - pos.y
+        const l = Math.hypot(dx, dy) || 1
+        tongueDir = { x: dx / l, y: dy / l }
+      }
+    }
+    drawMouth(gfx.mouth, tongueOut, tongueDir, frog.color)
   }
 }

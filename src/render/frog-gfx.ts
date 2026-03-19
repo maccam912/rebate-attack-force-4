@@ -36,6 +36,9 @@ export type FrogGfx = {
   prevStateT: string
   landSquashTimer: number
   legState: LegState
+  tongueRetractTimer: number
+  tongueRetractFrom: Vec2 | null
+  mouth: PIXI.Graphics
 }
 
 export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
@@ -43,17 +46,20 @@ export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
   const body = new PIXI.Graphics()
   const lEye = new PIXI.Graphics(), rEye = new PIXI.Graphics()
   const lLeg = new PIXI.Graphics(), rLeg = new PIXI.Graphics()
-  root.addChild(lLeg, rLeg, body, lEye, rEye)
+  const mouth = new PIXI.Graphics()
+  root.addChild(lLeg, rLeg, body, mouth, lEye, rEye)
   redrawBody(body, color)
   lEye.x = -FROG_RADIUS * 0.5; lEye.y = -FROG_RADIUS * 0.75
   rEye.x =  FROG_RADIUS * 0.5; rEye.y = -FROG_RADIUS * 0.75
   return {
-    root, body, lEye, rEye, lLeg, rLeg,
+    root, body, lEye, rEye, lLeg, rLeg, mouth,
     blinkTimer: 360 + frogIndex * 47,
     blinkInterval: 360 + Math.floor(Math.random() * 240),
     prevStateT: 'Idle',
     landSquashTimer: 0,
     legState: createLegState({ x: 0, y: 0 }),
+    tongueRetractTimer: 0,
+    tongueRetractFrom: null,
   }
 }
 
@@ -154,6 +160,21 @@ export function updateFrogGfx(
   }
 
   updateLegs(gfx.lLeg, gfx.rLeg, gfx.legState, rootPos, vel, color)
+}
+
+export function drawMouth(
+  g: PIXI.Graphics, open: boolean, direction: Vec2 | null, bodyColor: number,
+): void {
+  g.clear()
+  if (!open || !direction) {
+    g.moveTo(-FROG_RADIUS * 0.2, FROG_RADIUS * 0.15)
+    g.quadraticCurveTo(0, FROG_RADIUS * 0.35, FROG_RADIUS * 0.2, FROG_RADIUS * 0.15)
+    g.stroke({ width: 1.5, color: darkenColor(bodyColor, 0.3) })
+    return
+  }
+  const mx = direction.x * FROG_RADIUS * 0.5
+  const my = direction.y * FROG_RADIUS * 0.3 + FROG_RADIUS * 0.1
+  g.ellipse(mx, my, 4, 3).fill(darkenColor(bodyColor, 0.5))
 }
 
 function updateLegs(
