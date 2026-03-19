@@ -11,7 +11,7 @@ let crateSeq = 0
 
 export function spawnCrate(world: World, mapWidth: number): Crate {
   const x = randInt(world.prng, 100, mapWidth - 100)
-  const y = Math.floor(world.mapH * 0.45)  // inside map, above floor
+  const y = -30  // spawn above map, fall onto terrain
 
   const body = world.rapier.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y)
@@ -19,6 +19,7 @@ export function spawnCrate(world: World, mapWidth: number): Crate {
   world.rapier.createCollider(
     RAPIER.ColliderDesc.ball(CRATE_RADIUS)
       .setMass(0.5)
+      .setFriction(3.0)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
     body,
   )

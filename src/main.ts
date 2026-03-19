@@ -54,7 +54,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
 
   // Sky background — fills transparent pixels inside map bounds so outside (app bg) looks distinct
   const skyBg = new PIXI.Graphics()
-  skyBg.rect(0, 0, loadedMap.widthPx, loadedMap.heightPx).fill(0x87ceeb)
+  skyBg.rect(0, 0, loadedMap.widthPx, loadedMap.heightPx).fill(0x000000)
   vp.layers[0].addChild(skyBg)
 
   // Add terrain sprite
@@ -70,20 +70,20 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
 
   const cam = createCamera(loadedMap.widthPx, loadedMap.heightPx, app)
 
-  // Spawn frogs — pick candidates spread evenly across x range
+  // Spawn frogs — spread evenly across x, drop from above the map
   const allSpawns = loadedMap.spawnCandidates
-  const spawns: { x: number; y: number }[] = allSpawns.length > 0
+  const spawnXs: number[] = allSpawns.length > 0
     ? (() => {
         const sorted = [...allSpawns].sort((a, b) => a.x - b.x)
         const count = playerOrder.length
         return Array.from({ length: count }, (_, i) =>
-          sorted[Math.round(i * (sorted.length - 1) / Math.max(count - 1, 1))]
+          sorted[Math.round(i * (sorted.length - 1) / Math.max(count - 1, 1))].x
         )
       })()
-    : Array.from({ length: playerOrder.length }, (_, i) => ({ x: 200 + i * 400, y: 300 }))
+    : Array.from({ length: playerOrder.length }, (_, i) => 200 + i * 400)
   const frogIds: string[] = []
   for (let i = 0; i < playerOrder.length; i++) {
-    const spawn = spawns[i] ?? { x: 200 + i * 400, y: 300 }
+    const spawn = { x: spawnXs[i] ?? 200 + i * 400, y: -30 }
     const frog = createFrog(`frog-${i}`, playerOrder[i], i, spawn, world.rapier)
     world.frogs.set(frog.id, frog)
     frogIds.push(frog.id)

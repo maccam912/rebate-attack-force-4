@@ -24,7 +24,7 @@ export function createFrog(
   )
   rapierWorld.createCollider(
     RAPIER.ColliderDesc.ball(FROG_RADIUS)
-      .setMass(1.0).setRestitution(0.3).setFriction(0.8)
+      .setMass(1.0).setRestitution(0.3).setFriction(3.0)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
     body,
   )
