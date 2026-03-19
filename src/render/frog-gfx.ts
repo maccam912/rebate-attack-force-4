@@ -18,6 +18,8 @@ export function darkenColor(hex: number, amount: number): number {
 
 const EYE_RX = 7, EYE_RY = 6, PUPIL_R = 3
 
+export type EyeExpression = 'normal' | 'blink' | 'scared' | 'squint' | 'hurt' | 'dead'
+
 export type FrogGfx = {
   root: PIXI.Container
   body: PIXI.Graphics
@@ -25,10 +27,13 @@ export type FrogGfx = {
   rEye: PIXI.Graphics
   lLeg: PIXI.Graphics
   rLeg: PIXI.Graphics
+  blinkTimer: number
+  blinkInterval: number
+  prevStateT: string
+  landSquashTimer: number
 }
 
 export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
-  void frogIndex
   const root = new PIXI.Container()
   const body = new PIXI.Graphics()
   const lEye = new PIXI.Graphics(), rEye = new PIXI.Graphics()
@@ -37,7 +42,13 @@ export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
   redrawBody(body, color)
   lEye.x = -FROG_RADIUS * 0.5; lEye.y = -FROG_RADIUS * 0.75
   rEye.x =  FROG_RADIUS * 0.5; rEye.y = -FROG_RADIUS * 0.75
-  return { root, body, lEye, rEye, lLeg, rLeg }
+  return {
+    root, body, lEye, rEye, lLeg, rLeg,
+    blinkTimer: 360 + frogIndex * 47,
+    blinkInterval: 360 + Math.floor(Math.random() * 240),
+    prevStateT: 'Idle',
+    landSquashTimer: 0,
+  }
 }
 
 export function updateFrogGfx(
@@ -46,18 +57,41 @@ export function updateFrogGfx(
   vel: Vec2,
   danger: Vec2 | null,
   rootPos: Vec2,
-  hurt: boolean,
+  stateT: string,
+  hurtFlight: boolean,
   mouseDir: Vec2 | null,
   tick: number,
-  jumpCharge?: number,  // 0..1 fraction of charge complete
+  jumpCharge?: number,
 ): void {
   const speed = Math.hypot(vel.x, vel.y)
   const K = 0.0006
   if (jumpCharge !== undefined) {
-    // Squat: compress vertically, widen horizontally
     gfx.body.scale.set(1 + jumpCharge * 0.35, 1 - jumpCharge * 0.4)
   } else {
     gfx.body.scale.set(1 + speed * K, 1 - speed * K * 0.5)
+  }
+
+  // Blink timer
+  gfx.blinkTimer--
+  if (gfx.blinkTimer <= 0) {
+    gfx.blinkInterval = 360 + Math.floor(Math.random() * 240)
+    gfx.blinkTimer = gfx.blinkInterval
+  }
+  const blinking = gfx.blinkTimer > 0 && gfx.blinkTimer <= 6
+
+  // Determine eye expression
+  let expression: EyeExpression = 'normal'
+  if (stateT === 'Dead') {
+    expression = 'dead'
+  } else if (hurtFlight) {
+    expression = 'hurt'
+  } else if (stateT === 'ChargingJump') {
+    expression = 'squint'
+  } else if (blinking) {
+    expression = 'blink'
+  } else if (danger) {
+    const dangerDist = Math.hypot(danger.x - rootPos.x, danger.y - rootPos.y)
+    if (dangerDist < 150) expression = 'scared'
   }
 
   // Eyes follow mouse aim for active frog; otherwise track nearest threat
@@ -66,8 +100,8 @@ export function updateFrogGfx(
     : danger
       ? norm({ x: danger.x - rootPos.x, y: danger.y - rootPos.y })
       : { x: 0, y: -1 }
-  drawEye(gfx.lEye, eyeDir, hurt, color)
-  drawEye(gfx.rEye, eyeDir, hurt, color)
+  drawEye(gfx.lEye, eyeDir, expression, color)
+  drawEye(gfx.rEye, eyeDir, expression, color)
 
   updateLegs(gfx.lLeg, gfx.rLeg, vel, tick)
 }
@@ -127,18 +161,54 @@ function redrawBody(g: PIXI.Graphics, color: number): void {
   g.fill({ color: lighten(color, 0.4), alpha: 0.6 })
 }
 
-function drawEye(g: PIXI.Graphics, dir: Vec2, closed: boolean, bodyColor: number): void {
+function drawEye(
+  g: PIXI.Graphics, dir: Vec2, expression: EyeExpression, bodyColor: number,
+): void {
   g.clear()
-  // White of eye (elliptical, with body-color stroke for bulge effect)
-  g.ellipse(0, 0, EYE_RX, EYE_RY).fill(0xffffff)
-  g.ellipse(0, 0, EYE_RX, EYE_RY).stroke({ width: 1.5, color: bodyColor })
-  if (closed) {
-    g.moveTo(-EYE_RX, 0).lineTo(EYE_RX, 0).stroke({ width: 2, color: 0x333333 })
-  } else {
-    const clampedDir = clampPupil(dir)
-    g.circle(clampedDir.x * (PUPIL_R + 0.5), clampedDir.y * (PUPIL_R + 0.5), PUPIL_R).fill(0x111111)
-    // Highlight dot
-    g.circle(-1.5, -2, 1.8).fill({ color: 0xffffff, alpha: 0.7 })
+
+  const rx = expression === 'scared' ? EYE_RX + 1.5 : EYE_RX
+  const ry = expression === 'scared' ? EYE_RY + 1.5 : EYE_RY
+
+  // Eye white (elliptical with body-color stroke)
+  g.ellipse(0, 0, rx, ry).fill(0xffffff)
+  g.ellipse(0, 0, rx, ry).stroke({ width: 1.5, color: bodyColor })
+
+  switch (expression) {
+    case 'blink':
+      g.moveTo(-EYE_RX, 0).lineTo(EYE_RX, 0).stroke({ width: 2, color: 0x333333 })
+      break
+    case 'hurt':
+      g.moveTo(-4, -3).lineTo(4, 3).stroke({ width: 2.5, color: 0x111111, cap: 'round' })
+      g.moveTo(-4, 3).lineTo(4, -3).stroke({ width: 2.5, color: 0x111111, cap: 'round' })
+      break
+    case 'dead':
+      g.moveTo(-EYE_RX + 2, 0).lineTo(EYE_RX - 2, 0).stroke({ width: 2, color: 0x333333 })
+      break
+    case 'squint': {
+      const clampedDir = clampPupil(dir)
+      g.circle(clampedDir.x * (PUPIL_R + 0.5), clampedDir.y * (PUPIL_R + 0.5) + 1, PUPIL_R).fill(0x111111)
+      g.circle(-1.5, -2, 1.8).fill({ color: 0xffffff, alpha: 0.7 })
+      // Half-lid covering top of eye
+      g.moveTo(-rx, -ry * 0.1)
+      g.bezierCurveTo(-rx, -ry, rx, -ry, rx, -ry * 0.1)
+      g.lineTo(rx, -ry * 0.4)
+      g.bezierCurveTo(rx * 0.5, -ry * 0.1, -rx * 0.5, -ry * 0.1, -rx, -ry * 0.4)
+      g.closePath()
+      g.fill(bodyColor)
+      break
+    }
+    case 'scared': {
+      const cd = clampPupil(dir)
+      g.circle(cd.x * (PUPIL_R + 0.5), cd.y * (PUPIL_R + 0.5), PUPIL_R - 1).fill(0x111111)
+      g.circle(-1.5, -2, 1.8).fill({ color: 0xffffff, alpha: 0.7 })
+      break
+    }
+    default: {
+      const cd = clampPupil(dir)
+      g.circle(cd.x * (PUPIL_R + 0.5), cd.y * (PUPIL_R + 0.5), PUPIL_R).fill(0x111111)
+      g.circle(-1.5, -2, 1.8).fill({ color: 0xffffff, alpha: 0.7 })
+      break
+    }
   }
 }
 

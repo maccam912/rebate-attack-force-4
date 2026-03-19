@@ -9,6 +9,10 @@ export function registerFrogGfx(frogId: string, gfx: FrogGfx): void {
   frogGfxMap.set(frogId, gfx)
 }
 
+export function getFrogGfx(frogId: string): FrogGfx | undefined {
+  return frogGfxMap.get(frogId)
+}
+
 export function updateAnimation(world: World, activeAimAngle?: number): void {
   const activePlayerId =
     world.turnState.t === 'PlayerTurn' ? world.turnState.playerId
@@ -17,7 +21,14 @@ export function updateAnimation(world: World, activeAimAngle?: number): void {
 
   for (const [id, frog] of world.frogs) {
     const gfx = frogGfxMap.get(id)
-    if (!gfx || frog.state.t === 'Dead') continue
+    if (!gfx) continue
+
+    if (frog.state.t === 'Dead') {
+      updateFrogGfx(gfx, frog.color, { x: 0, y: 0 }, null, { x: gfx.root.x, y: gfx.root.y },
+        'Dead', false, null, world.tick)
+      gfx.root.alpha = 0.5
+      continue
+    }
 
     const body = world.rapier.getRigidBody(frog.rapierBodyHandle)
     const vel  = body.linvel()
@@ -49,11 +60,13 @@ export function updateAnimation(world: World, activeAimAngle?: number): void {
 
     gfx.root.x = pos.x
     gfx.root.y = pos.y
+    gfx.root.alpha = 1
 
-    const hurt = frog.state.t === 'Flight' && frog.state.hurt
+    const hurtFlight = frog.state.t === 'Flight' && frog.state.hurt
     const jumpCharge = frog.state.t === 'ChargingJump'
       ? 1 - frog.state.ticksLeft / 60
       : undefined
-    updateFrogGfx(gfx, frog.color, vel, danger, pos, hurt, mouseDir, world.tick, jumpCharge)
+    updateFrogGfx(gfx, frog.color, vel, danger, pos,
+      frog.state.t, hurtFlight, mouseDir, world.tick, jumpCharge)
   }
 }
