@@ -6,7 +6,7 @@ import { FROG_RADIUS } from '../entities/frog'
 
 const BUNGEE_SPRING = 0.08
 const ELONGATE_RATE = 3
-const SWING_IMPULSE = 4.5
+const SWING_IMPULSE = 12
 
 /** Returns new tip position, or null if max length exceeded. tipPos is relative to frog mouth (origin). */
 export function advanceTongueTip(
