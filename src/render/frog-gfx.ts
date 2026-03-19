@@ -1,6 +1,10 @@
 import * as PIXI from 'pixi.js'
 import type { Vec2 } from '../core/types'
 import { FROG_RADIUS } from '../entities/frog'
+import {
+  solveTwoBoneIK, updateFootAnchors, createLegState,
+  type LegState, THIGH, SHIN, HIP_X, HIP_Y,
+} from './frog-ik'
 
 export function lighten(hex: number, amount: number): number {
   const r = Math.min(255, ((hex >> 16) & 0xff) + (255 - ((hex >> 16) & 0xff)) * amount) | 0
@@ -31,6 +35,7 @@ export type FrogGfx = {
   blinkInterval: number
   prevStateT: string
   landSquashTimer: number
+  legState: LegState
 }
 
 export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
@@ -48,6 +53,7 @@ export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
     blinkInterval: 360 + Math.floor(Math.random() * 240),
     prevStateT: 'Idle',
     landSquashTimer: 0,
+    legState: createLegState({ x: 0, y: 0 }),
   }
 }
 
@@ -60,7 +66,7 @@ export function updateFrogGfx(
   stateT: string,
   hurtFlight: boolean,
   mouseDir: Vec2 | null,
-  tick: number,
+  _tick: number,
   jumpCharge?: number,
 ): void {
   const speed = Math.hypot(vel.x, vel.y)
@@ -103,46 +109,53 @@ export function updateFrogGfx(
   drawEye(gfx.lEye, eyeDir, expression, color)
   drawEye(gfx.rEye, eyeDir, expression, color)
 
-  updateLegs(gfx.lLeg, gfx.rLeg, vel, tick)
+  updateLegs(gfx.lLeg, gfx.rLeg, gfx.legState, rootPos, vel, color)
 }
 
-function updateLegs(lLeg: PIXI.Graphics, rLeg: PIXI.Graphics, vel: Vec2, tick: number): void {
-  const THIGH = FROG_RADIUS * 0.85
-  const SHIN  = FROG_RADIUS * 0.80
-  const HIP_X = FROG_RADIUS * 0.38
-  const HIP_Y = FROG_RADIUS * 0.45
+function updateLegs(
+  lLeg: PIXI.Graphics, rLeg: PIXI.Graphics,
+  legState: LegState, bodyPos: Vec2, vel: Vec2, color: number,
+): void {
+  const airborne = Math.abs(vel.y) > 80
+  updateFootAnchors(legState, bodyPos, airborne)
 
-  const walkSpeed = Math.abs(vel.x)
-  const airborne  = Math.abs(vel.y) > 80
-  // Walk cycle: speed-scaled phase advance each tick
-  const cycleRate = Math.min(walkSpeed * 0.0022, 0.48)
-  const walkPhase = walkSpeed > 12 ? tick * cycleRate : 0
+  const legColor = darkenColor(color, 0.25)
 
-  for (const [g, side, phOff] of [[lLeg, -1, 0], [rLeg, 1, Math.PI]] as [PIXI.Graphics, number, number][]) {
+  for (const [g, side, foot] of [
+    [lLeg, -1, legState.leftFoot],
+    [rLeg, 1, legState.rightFoot],
+  ] as [PIXI.Graphics, number, Vec2][]) {
     g.clear()
-
-    // Swing angle from neutral (straight down = π/2)
-    const swing = airborne
-      ? side * 0.4                                     // splay when airborne
-      : Math.sin(walkPhase + phOff) * 0.42            // stride when walking, near-zero when idle
 
     const hx = side * HIP_X
     const hy = HIP_Y
 
-    // Thigh
-    const ta  = Math.PI / 2 + swing
-    const kx  = hx + Math.cos(ta) * THIGH
-    const ky  = hy + Math.sin(ta) * THIGH
+    // Foot in local coords (root is at bodyPos)
+    const localFootX = foot.x - bodyPos.x
+    const localFootY = foot.y - bodyPos.y
 
-    // Shin: knee bends outward from body centre
-    const sa  = ta + 0.6 * side
-    const fx  = kx + Math.cos(sa) * SHIN
-    const fy  = ky + Math.sin(sa) * SHIN
+    const knee = solveTwoBoneIK(
+      { x: hx, y: hy },
+      { x: localFootX, y: localFootY },
+      THIGH, SHIN, side,
+    )
 
-    g.moveTo(hx, hy).lineTo(kx, ky).lineTo(fx, fy)
-      .stroke({ width: 3.5, color: 0x888888, cap: 'round', join: 'round' })
-    g.circle(kx, ky, 2.5).fill(0x777777)   // knee knob
-    g.circle(fx, fy, 3.5).fill(0x555555)   // foot pad
+    // Bendy tube thigh: hip → knee
+    const thighCtrlX = (hx + knee.x) / 2 + side * 2
+    const thighCtrlY = (hy + knee.y) / 2
+    g.moveTo(hx, hy)
+    g.quadraticCurveTo(thighCtrlX, thighCtrlY, knee.x, knee.y)
+    g.stroke({ width: 4.5, color: legColor, cap: 'round' })
+
+    // Bendy tube shin: knee → foot
+    const shinCtrlX = (knee.x + localFootX) / 2 + side * 1.5
+    const shinCtrlY = (knee.y + localFootY) / 2
+    g.moveTo(knee.x, knee.y)
+    g.quadraticCurveTo(shinCtrlX, shinCtrlY, localFootX, localFootY)
+    g.stroke({ width: 4, color: legColor, cap: 'round' })
+
+    // Oval pad foot
+    g.ellipse(localFootX, localFootY, 5, 3.5).fill(darkenColor(color, 0.35))
   }
 }
 
