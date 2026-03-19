@@ -909,7 +909,21 @@ function evalQuadBezier(
 }
 ```
 
-Replace the tongue rendering loop in `syncRender`. Import `frogGfxMap` from `animation.ts` (or pass it as a parameter — the implementer should decide the cleanest approach; one option is exporting a `getFrogGfx(id)` function from `animation.ts`).
+First, add a `getFrogGfx` export to `src/systems/animation.ts` so `render.ts` can access per-frog gfx state:
+
+```typescript
+export function getFrogGfx(id: string): FrogGfx | undefined {
+  return frogGfxMap.get(id)
+}
+```
+
+Then in `src/systems/render.ts`, import it:
+
+```typescript
+import { getFrogGfx } from './animation'
+```
+
+Replace the tongue rendering loop in `syncRender`:
 
 ```typescript
   // Draw tongues
@@ -978,8 +992,8 @@ Import `drawMouth` from `../render/frog-gfx` and call it:
     // Mouth
     const tongueOut = frog.state.t === 'Tongue'
     let tongueDir: Vec2 | null = null
-    if (tongueOut) {
-      const ph = (frog.state as { phase: any }).phase
+    if (frog.state.t === 'Tongue') {
+      const ph = frog.state.phase  // TypeScript narrows PawnState here
       if (ph.t === 'Travelling') {
         tongueDir = ph.direction
       } else if (ph.t === 'Attached') {
