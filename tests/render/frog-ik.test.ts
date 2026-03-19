@@ -20,6 +20,13 @@ describe('solveTwoBoneIK', () => {
     expect(Number.isNaN(knee.x)).toBe(false)
   })
 
+  it('preserves thigh bone length (knee is thigh-distance from hip)', () => {
+    const hip = { x: 5, y: 3 }
+    const knee = solveTwoBoneIK(hip, { x: 5, y: 23 }, 10, 10, 1)
+    const dist = Math.hypot(knee.x - hip.x, knee.y - hip.y)
+    expect(dist).toBeCloseTo(10, 5)
+  })
+
   it('handles foot at same position as hip', () => {
     const knee = solveTwoBoneIK({ x: 0, y: 0 }, { x: 0, y: 0 }, 10, 10, 1)
     expect(Number.isNaN(knee.x)).toBe(false)

@@ -40,7 +40,6 @@ export interface LegState {
   rightStepFrom: Vec2
   rightTarget: Vec2
   rightStepT: number
-  lastBody: Vec2
 }
 
 export function createLegState(bodyPos: Vec2): LegState {
@@ -55,7 +54,6 @@ export function createLegState(bodyPos: Vec2): LegState {
     rightStepFrom: { x: bodyPos.x + HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
     rightTarget: { x: bodyPos.x + HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
     rightStepT: 0,
-    lastBody: { x: bodyPos.x, y: bodyPos.y },
   }
 }
 
@@ -79,7 +77,6 @@ export function updateFootAnchors(state: LegState, bodyPos: Vec2, airborne: bool
     state.rightLifted = false
     state.leftFoot = defaultTarget(bodyPos, -1)
     state.rightFoot = defaultTarget(bodyPos, 1)
-    state.lastBody = { x: bodyPos.x, y: bodyPos.y }
     return
   }
 
@@ -135,6 +132,4 @@ export function updateFootAnchors(state: LegState, bodyPos: Vec2, airborne: bool
       }
     }
   }
-
-  state.lastBody = { x: bodyPos.x, y: bodyPos.y }
 }
