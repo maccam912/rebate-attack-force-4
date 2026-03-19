@@ -35,11 +35,11 @@ export interface LegState {
   leftLifted: boolean
   rightLifted: boolean
   leftStepFrom: Vec2
-  leftStepTarget: Vec2
-  leftStepFrame: number
+  leftTarget: Vec2
+  leftStepT: number
   rightStepFrom: Vec2
-  rightStepTarget: Vec2
-  rightStepFrame: number
+  rightTarget: Vec2
+  rightStepT: number
   lastBody: Vec2
 }
 
@@ -50,11 +50,11 @@ export function createLegState(bodyPos: Vec2): LegState {
     leftLifted: false,
     rightLifted: false,
     leftStepFrom: { x: bodyPos.x - HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
-    leftStepTarget: { x: bodyPos.x - HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
-    leftStepFrame: 0,
+    leftTarget: { x: bodyPos.x - HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
+    leftStepT: 0,
     rightStepFrom: { x: bodyPos.x + HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
-    rightStepTarget: { x: bodyPos.x + HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
-    rightStepFrame: 0,
+    rightTarget: { x: bodyPos.x + HIP_X, y: bodyPos.y + HIP_Y + THIGH + SHIN * 0.5 },
+    rightStepT: 0,
     lastBody: { x: bodyPos.x, y: bodyPos.y },
   }
 }
@@ -85,22 +85,24 @@ export function updateFootAnchors(state: LegState, bodyPos: Vec2, airborne: bool
 
   // Advance any in-progress steps
   if (state.leftLifted) {
-    state.leftStepFrame++
-    const t = Math.min(state.leftStepFrame / STEP_FRAMES, 1)
-    state.leftFoot = lerpArc(state.leftStepFrom, state.leftStepTarget, t, 6)
+    state.leftStepT = Math.min(state.leftStepT + 1 / STEP_FRAMES, 1)
+    const t = state.leftStepT
+    state.leftFoot = lerpArc(state.leftStepFrom, state.leftTarget, t, 6)
     if (t >= 1) {
       state.leftLifted = false
-      state.leftFoot = { ...state.leftStepTarget }
+      state.leftFoot = { ...state.leftTarget }
+      state.leftStepT = 0
     }
   }
 
   if (state.rightLifted) {
-    state.rightStepFrame++
-    const t = Math.min(state.rightStepFrame / STEP_FRAMES, 1)
-    state.rightFoot = lerpArc(state.rightStepFrom, state.rightStepTarget, t, 6)
+    state.rightStepT = Math.min(state.rightStepT + 1 / STEP_FRAMES, 1)
+    const t = state.rightStepT
+    state.rightFoot = lerpArc(state.rightStepFrom, state.rightTarget, t, 6)
     if (t >= 1) {
       state.rightLifted = false
-      state.rightFoot = { ...state.rightStepTarget }
+      state.rightFoot = { ...state.rightTarget }
+      state.rightStepT = 0
     }
   }
 
@@ -123,13 +125,13 @@ export function updateFootAnchors(state: LegState, bodyPos: Vec2, airborne: bool
       if (leftDist >= rightDist) {
         state.leftLifted = true
         state.leftStepFrom = { ...state.leftFoot }
-        state.leftStepTarget = leftTarget
-        state.leftStepFrame = 0
+        state.leftTarget = leftTarget
+        state.leftStepT = 0
       } else {
         state.rightLifted = true
         state.rightStepFrom = { ...state.rightFoot }
-        state.rightStepTarget = rightTarget
-        state.rightStepFrame = 0
+        state.rightTarget = rightTarget
+        state.rightStepT = 0
       }
     }
   }

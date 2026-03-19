@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { solveTwoBoneIK, updateFootAnchors, createLegState, type LegState } from '../../src/render/frog-ik'
+import { solveTwoBoneIK, updateFootAnchors, createLegState, lerpArc, type LegState } from '../../src/render/frog-ik'
 
 describe('solveTwoBoneIK', () => {
   it('places knee when foot is directly below hip', () => {
@@ -24,6 +24,32 @@ describe('solveTwoBoneIK', () => {
     const knee = solveTwoBoneIK({ x: 0, y: 0 }, { x: 0, y: 0 }, 10, 10, 1)
     expect(Number.isNaN(knee.x)).toBe(false)
     expect(Number.isNaN(knee.y)).toBe(false)
+  })
+})
+
+describe('lerpArc', () => {
+  it('returns start position at t=0', () => {
+    const result = lerpArc({ x: 0, y: 0 }, { x: 10, y: 0 }, 0, 6)
+    expect(result.x).toBeCloseTo(0)
+    expect(result.y).toBeCloseTo(0)
+  })
+
+  it('returns end position at t=1', () => {
+    const result = lerpArc({ x: 0, y: 0 }, { x: 10, y: 0 }, 1, 6)
+    expect(result.x).toBeCloseTo(10)
+    expect(result.y).toBeCloseTo(0)
+  })
+
+  it('arcs upward (negative y) at midpoint', () => {
+    const result = lerpArc({ x: 0, y: 0 }, { x: 10, y: 0 }, 0.5, 6)
+    expect(result.x).toBeCloseTo(5)
+    expect(result.y).toBeLessThan(0) // arc lifts upward (negative y = up)
+  })
+
+  it('arc height scales with arcHeight parameter', () => {
+    const small = lerpArc({ x: 0, y: 0 }, { x: 10, y: 0 }, 0.5, 3)
+    const large = lerpArc({ x: 0, y: 0 }, { x: 10, y: 0 }, 0.5, 12)
+    expect(Math.abs(large.y)).toBeGreaterThan(Math.abs(small.y))
   })
 })
 
