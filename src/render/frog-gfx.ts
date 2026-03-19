@@ -159,7 +159,7 @@ export function updateFrogGfx(
     }
   }
 
-  updateLegs(gfx.lLeg, gfx.rLeg, gfx.legState, rootPos, vel, color)
+  updateLegs(gfx.lLeg, gfx.rLeg, gfx.legState, rootPos, vel, color, stateT)
 }
 
 export function drawMouth(
@@ -179,9 +179,10 @@ export function drawMouth(
 
 function updateLegs(
   lLeg: PIXI.Graphics, rLeg: PIXI.Graphics,
-  legState: LegState, bodyPos: Vec2, vel: Vec2, color: number,
+  legState: LegState, bodyPos: Vec2, vel: Vec2, color: number, stateT: string,
 ): void {
   const airborne = Math.abs(vel.y) > 80
+    || stateT === 'Tongue' || stateT === 'Flight' || stateT === 'ChargingJump'
   updateFootAnchors(legState, bodyPos, airborne)
 
   const legColor = darkenColor(color, 0.25)
