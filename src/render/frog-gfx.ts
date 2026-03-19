@@ -3,7 +3,7 @@ import type { Vec2 } from '../core/types'
 import { FROG_RADIUS } from '../entities/frog'
 import {
   solveTwoBoneIK, updateFootAnchors, createLegState,
-  type LegState, THIGH, SHIN, HIP_X, HIP_Y,
+  type LegState, THIGH, SHIN, HIP_X, HIP_Y, LEG_REACH,
 } from './frog-ik'
 
 export function lighten(hex: number, amount: number): number {
@@ -69,13 +69,44 @@ export function updateFrogGfx(
   _tick: number,
   jumpCharge?: number,
 ): void {
-  const speed = Math.hypot(vel.x, vel.y)
-  const K = 0.0006
-  if (jumpCharge !== undefined) {
-    gfx.body.scale.set(1 + jumpCharge * 0.35, 1 - jumpCharge * 0.4)
-  } else {
-    gfx.body.scale.set(1 + speed * K, 1 - speed * K * 0.5)
+  // Detect state transitions
+  const prevState = gfx.prevStateT
+  gfx.prevStateT = stateT
+
+  // Land squash: triggered when Flight → Idle
+  if (prevState === 'Flight' && stateT === 'Idle') {
+    gfx.landSquashTimer = 20
   }
+  if (gfx.landSquashTimer > 0) gfx.landSquashTimer--
+
+  // Squash & stretch
+  let scaleX = 1, scaleY = 1
+  if (stateT === 'Dead') {
+    // No squash/stretch for dead frogs
+  } else if (jumpCharge !== undefined) {
+    scaleX = 1 + jumpCharge * 0.35
+    scaleY = 1 - jumpCharge * 0.4
+  } else if (stateT === 'Flight' && vel.y < -200) {
+    scaleX = 0.7
+    scaleY = 1.4
+  } else if (gfx.landSquashTimer > 0) {
+    const t = gfx.landSquashTimer
+    if (t > 12) {
+      scaleX = 1.25
+      scaleY = 0.75
+    } else {
+      const progress = 1 - t / 12
+      const elastic = 1 + Math.sin(progress * Math.PI * 2.5) * 0.15 * (1 - progress)
+      scaleX = elastic
+      scaleY = 2 - elastic
+    }
+  } else {
+    const speed = Math.hypot(vel.x, vel.y)
+    const K = 0.0006
+    scaleX = 1 + speed * K
+    scaleY = 1 - speed * K * 0.5
+  }
+  gfx.body.scale.set(scaleX, scaleY)
 
   // Blink timer
   gfx.blinkTimer--
@@ -108,6 +139,19 @@ export function updateFrogGfx(
       : { x: 0, y: -1 }
   drawEye(gfx.lEye, eyeDir, expression, color)
   drawEye(gfx.rEye, eyeDir, expression, color)
+
+  // Override leg positions during jump phases
+  if (jumpCharge !== undefined) {
+    const tuck = jumpCharge
+    gfx.legState.leftFoot = {
+      x: rootPos.x - HIP_X * (1 - tuck * 0.5),
+      y: rootPos.y + LEG_REACH * (1 - tuck * 0.4),
+    }
+    gfx.legState.rightFoot = {
+      x: rootPos.x + HIP_X * (1 - tuck * 0.5),
+      y: rootPos.y + LEG_REACH * (1 - tuck * 0.4),
+    }
+  }
 
   updateLegs(gfx.lLeg, gfx.rLeg, gfx.legState, rootPos, vel, color)
 }
