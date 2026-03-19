@@ -88,7 +88,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
     world.frogs.set(frog.id, frog)
     frogIds.push(frog.id)
 
-    const gfx = createFrogGfx(frog.color)
+    const gfx = createFrogGfx(frog.color, i)
     vp.layers[4].addChild(gfx.root)
     registerFrogGfx(frog.id, gfx)
   }

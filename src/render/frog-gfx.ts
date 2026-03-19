@@ -2,7 +2,21 @@ import * as PIXI from 'pixi.js'
 import type { Vec2 } from '../core/types'
 import { FROG_RADIUS } from '../entities/frog'
 
-const EYE_R = 5, PUPIL_R = 3
+export function lighten(hex: number, amount: number): number {
+  const r = Math.min(255, ((hex >> 16) & 0xff) + (255 - ((hex >> 16) & 0xff)) * amount) | 0
+  const g = Math.min(255, ((hex >> 8) & 0xff) + (255 - ((hex >> 8) & 0xff)) * amount) | 0
+  const b = Math.min(255, (hex & 0xff) + (255 - (hex & 0xff)) * amount) | 0
+  return (r << 16) | (g << 8) | b
+}
+
+export function darkenColor(hex: number, amount: number): number {
+  const r = Math.max(0, ((hex >> 16) & 0xff) * (1 - amount)) | 0
+  const g = Math.max(0, ((hex >> 8) & 0xff) * (1 - amount)) | 0
+  const b = Math.max(0, (hex & 0xff) * (1 - amount)) | 0
+  return (r << 16) | (g << 8) | b
+}
+
+const EYE_RX = 7, EYE_RY = 6, PUPIL_R = 3
 
 export type FrogGfx = {
   root: PIXI.Container
@@ -13,15 +27,16 @@ export type FrogGfx = {
   rLeg: PIXI.Graphics
 }
 
-export function createFrogGfx(color: number): FrogGfx {
+export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
+  void frogIndex
   const root = new PIXI.Container()
   const body = new PIXI.Graphics()
   const lEye = new PIXI.Graphics(), rEye = new PIXI.Graphics()
   const lLeg = new PIXI.Graphics(), rLeg = new PIXI.Graphics()
   root.addChild(lLeg, rLeg, body, lEye, rEye)
   redrawBody(body, color)
-  lEye.x = -FROG_RADIUS * 0.4; lEye.y = -FROG_RADIUS * 0.3
-  rEye.x =  FROG_RADIUS * 0.4; rEye.y = -FROG_RADIUS * 0.3
+  lEye.x = -FROG_RADIUS * 0.5; lEye.y = -FROG_RADIUS * 0.75
+  rEye.x =  FROG_RADIUS * 0.5; rEye.y = -FROG_RADIUS * 0.75
   return { root, body, lEye, rEye, lLeg, rLeg }
 }
 
@@ -51,10 +66,8 @@ export function updateFrogGfx(
     : danger
       ? norm({ x: danger.x - rootPos.x, y: danger.y - rootPos.y })
       : { x: 0, y: -1 }
-  drawEye(gfx.lEye, eyeDir, hurt)
-  drawEye(gfx.rEye, eyeDir, hurt)
-
-  void color  // reserved for weapon-selection tint
+  drawEye(gfx.lEye, eyeDir, hurt, color)
+  drawEye(gfx.rEye, eyeDir, hurt, color)
 
   updateLegs(gfx.lLeg, gfx.rLeg, vel, tick)
 }
@@ -100,18 +113,32 @@ function updateLegs(lLeg: PIXI.Graphics, rLeg: PIXI.Graphics, vel: Vec2, tick: n
 }
 
 function redrawBody(g: PIXI.Graphics, color: number): void {
+  const R = FROG_RADIUS
   g.clear()
-  g.circle(0, 0, FROG_RADIUS).fill(color)
+  // Egg/pear shape: narrower at top, wider at bottom
+  g.moveTo(0, -R * 0.9)
+  g.bezierCurveTo(-R * 1.1, -R * 0.9, -R * 1.3, -R * 0.1, -R * 1.15, R * 0.5)
+  g.bezierCurveTo(-R * 1.0, R * 1.1, R * 1.0, R * 1.1, R * 1.15, R * 0.5)
+  g.bezierCurveTo(R * 1.3, -R * 0.1, R * 1.1, -R * 0.9, 0, -R * 0.9)
+  g.fill(color)
+
+  // Lighter belly patch
+  g.ellipse(0, R * 0.25, R * 0.65, R * 0.55)
+  g.fill({ color: lighten(color, 0.4), alpha: 0.6 })
 }
 
-function drawEye(g: PIXI.Graphics, dir: Vec2, closed: boolean): void {
+function drawEye(g: PIXI.Graphics, dir: Vec2, closed: boolean, bodyColor: number): void {
   g.clear()
-  g.circle(0, 0, EYE_R).fill(0xffffff)
+  // White of eye (elliptical, with body-color stroke for bulge effect)
+  g.ellipse(0, 0, EYE_RX, EYE_RY).fill(0xffffff)
+  g.ellipse(0, 0, EYE_RX, EYE_RY).stroke({ width: 1.5, color: bodyColor })
   if (closed) {
-    g.moveTo(-EYE_R, 0).lineTo(EYE_R, 0).stroke({ width: 2, color: 0x333333 })
+    g.moveTo(-EYE_RX, 0).lineTo(EYE_RX, 0).stroke({ width: 2, color: 0x333333 })
   } else {
     const clampedDir = clampPupil(dir)
-    g.circle(clampedDir.x * PUPIL_R, clampedDir.y * PUPIL_R, PUPIL_R - 1).fill(0x111111)
+    g.circle(clampedDir.x * (PUPIL_R + 0.5), clampedDir.y * (PUPIL_R + 0.5), PUPIL_R).fill(0x111111)
+    // Highlight dot
+    g.circle(-1.5, -2, 1.8).fill({ color: 0xffffff, alpha: 0.7 })
   }
 }
 
