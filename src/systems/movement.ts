@@ -54,7 +54,7 @@ export function runMovementSystem(world: World, inputs: Map<string, InputFrame>)
     return
   }
 
-  let vx = vel.x
+  let vx = 0
   if (input.right) vx = WALK_SPEED
   else if (input.left) vx = -WALK_SPEED
 

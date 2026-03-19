@@ -44,7 +44,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
   const vp = createViewport(app)
   const hud = createHudGfx(vp.hud)
 
-  const mapMeta = await fetch('/maps/dome.json').then(r => r.json())
+  const mapMeta = await fetch('/maps/level_with_binary_alpha.json').then(r => r.json())
   const prng = makePrng(seed)
   const world = createWorld(mapMeta.gravity ?? 600, playerOrder, prng)
 
