@@ -235,7 +235,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
       }
       world.visualEvents.length = 0
 
-      syncRender(world, vp, cam)
+      syncRender(world, vp, cam, particlePool)
       updateAnimation(world, lastAimAngle)
       updateEffects(particlePool)
       updateParticles(particlePool)

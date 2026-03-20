@@ -3,6 +3,7 @@ import type { World } from '../core/world'
 import type { Viewport, Camera } from '../render/pixi-setup'
 import { updateCamera } from '../render/pixi-setup'
 import { getFrogGfx } from './animation'
+import { emit, type ParticlePool } from '../render/particles'
 
 const gfxMap = new Map<string, PIXI.Container>()
 let tongueContainer: PIXI.Container | null = null
@@ -67,7 +68,48 @@ function makeCrateGfx(): PIXI.Container {
   return c
 }
 
-export function syncRender(world: World, vp: Viewport, cam: Camera): void {
+function makeBazookaGfx(): PIXI.Container {
+  const c = new PIXI.Container()
+  const g = new PIXI.Graphics()
+  g.roundRect(-8, -3, 16, 6, 3).fill(0xff6600)
+  g.moveTo(8, -3).lineTo(12, 0).lineTo(8, 3).fill(0xcc2200)
+  g.rect(-10, -2, 3, 4).fill(0xffcc00)
+  c.addChild(g)
+  return c
+}
+
+function makeGrenadeGfx(): PIXI.Container {
+  const c = new PIXI.Container()
+  const g = new PIXI.Graphics()
+  g.circle(0, 0, 5).fill(0x444444)
+  g.circle(0, 0, 5).stroke({ width: 1, color: 0x222222 })
+  g.circle(-1.5, -1.5, 2).fill({ color: 0xaaaaaa, alpha: 0.4 })
+  g.rect(-1, -7, 2, 3).fill(0x886644)
+  c.addChild(g)
+  return c
+}
+
+function makeDynamiteGfx(): PIXI.Container {
+  const c = new PIXI.Container()
+  const g = new PIXI.Graphics()
+  g.roundRect(-4, -8, 8, 16, 2).fill(0xcc2222)
+  g.rect(-4, -3, 8, 2).fill(0x8B4513)
+  g.rect(-4, 3, 8, 2).fill(0x8B4513)
+  g.moveTo(0, -8).quadraticCurveTo(4, -14, 2, -16)
+    .stroke({ width: 1.5, color: 0x886644 })
+  c.addChild(g)
+  const label = new PIXI.Text({
+    text: '5', style: { fontSize: 11, fill: 0xff4444, fontWeight: 'bold',
+      stroke: { color: 0x000000, width: 2 } },
+  })
+  label.anchor.set(0.5, 1)
+  label.y = -20
+  label.label = 'countdown'
+  c.addChild(label)
+  return c
+}
+
+export function syncRender(world: World, vp: Viewport, cam: Camera, particles: ParticlePool): void {
   const track: {x:number,y:number}[] = []
 
   for (const [id, frog] of world.frogs) {
@@ -103,19 +145,79 @@ export function syncRender(world: World, vp: Viewport, cam: Camera): void {
     track.push(pos)
     let g = gfxMap.get(id)
     if (!g) {
-      const c = new PIXI.Container()
-      const dot = new PIXI.Graphics()
-      if (proj.weapon === 'grenade') {
-        dot.circle(0, 0, 5).fill(0x444444).circle(0, 0, 5).stroke({ width: 1, color: 0x000000 })
-      } else {
-        dot.circle(0, 0, 4).fill(0xff6600)
-      }
-      c.addChild(dot)
-      g = c
+      g = proj.weapon === 'bazooka' ? makeBazookaGfx() : makeGrenadeGfx()
       vp.layers[2].addChild(g)
       gfxMap.set(id, g)
     }
     g.x = pos.x; g.y = pos.y
+
+    const vel = world.rapier.getRigidBody(proj.rapierBodyHandle).linvel()
+    g.rotation = Math.atan2(vel.y, vel.x)
+
+    if (proj.weapon === 'bazooka') {
+      const backX = pos.x - Math.cos(g.rotation) * 10
+      const backY = pos.y - Math.sin(g.rotation) * 10
+      for (let t = 0; t < 2; t++) {
+        emit(particles, {
+          x: backX + (Math.random() - 0.5) * 4,
+          y: backY + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 1.5, vy: (Math.random() - 0.5) * 1.5,
+          life: 10 + Math.random() * 10,
+          size: 3, endSize: 1,
+          color: 0xff8800, endColor: 0xff2200,
+          gravity: -0.05,
+        })
+      }
+      emit(particles, {
+        x: backX, y: backY,
+        vx: (Math.random() - 0.5) * 0.5, vy: -Math.random() * 0.5,
+        life: 20 + Math.random() * 15,
+        size: 4, endSize: 8,
+        color: 0x888888, endColor: 0x444444,
+        alpha: 0.5, gravity: -0.08,
+      })
+    } else {
+      emit(particles, {
+        x: pos.x + Math.cos(g.rotation - Math.PI / 2) * 6,
+        y: pos.y + Math.sin(g.rotation - Math.PI / 2) * 6,
+        vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 3 - 1,
+        life: 6 + Math.random() * 6,
+        size: 1.5, endSize: 0.3,
+        color: 0xffff00, endColor: 0xff8800,
+      })
+    }
+  }
+
+  // Dynamite rendering
+  for (const [id, dyn] of world.dynamites) {
+    if (dyn.state.t === 'Exploded') {
+      const g = gfxMap.get(id)
+      if (g) { g.parent?.removeChild(g); gfxMap.delete(id) }
+      continue
+    }
+    let g = gfxMap.get(id)
+    if (!g) {
+      g = makeDynamiteGfx()
+      vp.layers[3].addChild(g)
+      gfxMap.set(id, g)
+    }
+    g.x = dyn.pos.x; g.y = dyn.pos.y
+    if (dyn.state.t === 'Placed') {
+      const secs = Math.ceil(dyn.state.fuseRemaining / 120)
+      const label = g.getChildByLabel('countdown') as PIXI.Text
+      if (label) label.text = String(secs)
+      const urgency = 1 - dyn.state.fuseRemaining / 600
+      if (Math.random() < 0.3 + urgency * 0.7) {
+        emit(particles, {
+          x: dyn.pos.x, y: dyn.pos.y - 12,
+          vx: (Math.random() - 0.5) * 2, vy: -Math.random() * 3,
+          life: 8 + Math.random() * 8,
+          size: 2, endSize: 0.5,
+          color: 0xffdd00, endColor: 0xff4400,
+          gravity: -0.05,
+        })
+      }
+    }
   }
 
   // Draw tongues — curved bezier with sag and retract animation
