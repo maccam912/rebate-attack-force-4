@@ -94,17 +94,22 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
     case 'shotgun': {
       const frogs = [...world.frogs.values()]
       const positions = new Map(frogs.map(f => [f.id, world.rapier.getRigidBody(f.rapierBodyHandle).translation() as Vec2]))
+      const pellets: { endPos: Vec2 }[] = []
       for (let i = 0; i < SHOTGUN_PELLETS; i++) {
         const pelletAngle = angle + (i - 2) * SHOTGUN_SPREAD
         const dir = { x: Math.cos(pelletAngle), y: Math.sin(pelletAngle) }
         const hit = world.rapier.castRay(new RAPIER.Ray(pos, dir), 400, true)
         if (hit && hit.collider) {
           const hitPos = { x: pos.x + dir.x * hit.timeOfImpact, y: pos.y + dir.y * hit.timeOfImpact }
+          pellets.push({ endPos: { ...hitPos } })
           explodeAt(hitPos, 30, MAX_DAMAGE * 0.4, frogs, positions, (frogId, impulse) => {
             world.rapier.getRigidBody(world.frogs.get(frogId)!.rapierBodyHandle).applyImpulse(impulse, true)
           })
+        } else {
+          pellets.push({ endPos: { x: pos.x + dir.x * 400, y: pos.y + dir.y * 400 } })
         }
       }
+      world.visualEvents.push({ t: 'shotgunBlast', pos: { ...pos }, pellets })
       onWeaponFired(world, world.tick + 5)
       break
     }
@@ -126,6 +131,7 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
             .applyImpulse({ x: dir.x * BLAST_FORCE * 3 * strength, y: dir.y * BLAST_FORCE * 3 * strength }, true)
         }
       }
+      world.visualEvents.push({ t: 'golfSwing', pos: { ...pos }, angle, strength })
       onWeaponFired(world, world.tick + capped + 10)
       break
     }
@@ -148,6 +154,7 @@ function tickFusesInWorld(world: World): void {
       explodeAt(dyn.pos, 120, MAX_DAMAGE * 1.5, frogs, positions, (id, impulse) => {
         world.rapier.getRigidBody(world.frogs.get(id)!.rapierBodyHandle).applyImpulse(impulse, true)
       })
+      world.visualEvents.push({ t: 'explosion', pos: { ...dyn.pos }, radius: 120 })
     }
   }
 }
@@ -169,6 +176,7 @@ function doExplodeProjectile(
     const fb = world.frogs.get(id)
     if (fb) world.rapier.getRigidBody(fb.rapierBodyHandle).applyImpulse(impulse, true)
   })
+  world.visualEvents.push({ t: 'explosion', pos: { x: pos.x, y: pos.y }, radius: 100 })
 
   onProjectileResolved(world)
 }

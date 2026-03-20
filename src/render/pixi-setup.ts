@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js'
+import { type CameraShake, createCameraShake, updateShake } from './camera-shake'
 
 export type Viewport = {
   app: PIXI.Application
@@ -10,6 +11,7 @@ export type Camera = {
   x: number; y: number; zoom: number
   targetX: number; targetY: number; targetZoom: number
   mapW: number; mapH: number
+  shake: CameraShake
 }
 
 export async function createPixiApp(canvas: HTMLCanvasElement): Promise<PIXI.Application> {
@@ -36,7 +38,7 @@ export function createCamera(mapW: number, mapH: number, app: PIXI.Application):
   const lw = app.renderer.width / app.renderer.resolution
   const lh = app.renderer.height / app.renderer.resolution
   const z = Math.min(lw / mapW, lh / mapH)
-  return { x: mapW/2, y: mapH/2, zoom: z, targetX: mapW/2, targetY: mapH/2, targetZoom: z, mapW, mapH }
+  return { x: mapW/2, y: mapH/2, zoom: z, targetX: mapW/2, targetY: mapH/2, targetZoom: z, mapW, mapH, shake: createCameraShake() }
 }
 
 export function updateCamera(cam: Camera, points: {x:number,y:number}[], vp: Viewport): void {
@@ -59,6 +61,7 @@ export function updateCamera(cam: Camera, points: {x:number,y:number}[], vp: Vie
   cam.zoom += (cam.targetZoom - cam.zoom) * 0.04
   const worldContainer = vp.layers[0].parent!
   worldContainer.scale.set(cam.zoom)
-  worldContainer.x = w/2 - cam.x * cam.zoom
-  worldContainer.y = h/2 - cam.y * cam.zoom
+  const shakeOffset = updateShake(cam.shake)
+  worldContainer.x = w/2 - cam.x * cam.zoom + shakeOffset.x
+  worldContainer.y = h/2 - cam.y * cam.zoom + shakeOffset.y
 }

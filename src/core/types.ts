@@ -112,3 +112,10 @@ export type Msg =
   | { t: 'input'; tick: number; playerId: string; frame: InputFrame }
   | { t: 'restart'; seed: number }
   | { t: 'desync'; tick: number; hash: number }
+
+// ── Visual Events (render-layer only, not part of deterministic sim) ─
+export type VisualEvent =
+  | { t: 'explosion'; pos: Vec2; radius: number }
+  | { t: 'shotgunBlast'; pos: Vec2; pellets: { endPos: Vec2 }[] }
+  | { t: 'golfSwing'; pos: Vec2; angle: number; strength: number }
+  | { t: 'damage'; pos: Vec2; amount: number }

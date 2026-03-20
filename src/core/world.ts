@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier2d-compat'
-import type { Frog, Crate, Projectile, Dynamite, TurnState } from './types'
+import type { Frog, Crate, Projectile, Dynamite, TurnState, VisualEvent } from './types'
 
 export type World = {
   frogs: Map<string, Frog>
@@ -15,6 +15,7 @@ export type World = {
   mapW: number
   mapH: number
   lastWeaponFiredTick: number
+  visualEvents: VisualEvent[]
 }
 
 export async function initRapier(): Promise<void> {
@@ -39,5 +40,6 @@ export function createWorld(gravity: number, playerOrder: string[], prng: () => 
     mapW,
     mapH,
     lastWeaponFiredTick: -9999,
+    visualEvents: [],
   }
 }
