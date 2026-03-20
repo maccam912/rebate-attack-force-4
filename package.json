@@ -13,7 +13,7 @@
     "party:deploy": "partykit deploy"
   },
   "partykit": {
-    "name": "cba-game",
+    "name": "rebate-attack-force-4",
     "main": "party/server.ts"
   },
   "dependencies": {

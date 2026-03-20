@@ -1,5 +1,5 @@
 import PartySocket from 'partysocket'
-import type { Msg, InputFrame } from '../core/types'
+import type { Msg, InputFrame, FrogSyncData, CrateSyncData } from '../core/types'
 import type { LockstepBuffer } from './lockstep'
 import { addInputFrame, markPlayerDisconnected } from './lockstep'
 
@@ -7,10 +7,12 @@ export type RoomState = {
   socket: PartySocket
   hostId: string | null
   myId: string | null
+  peerIds: string[]
   playerOrder: string[]
   players: Map<string, { name: string; ready: boolean }>
   onStart: (seed: number, map: string, playerOrder: string[]) => void
   onRestart: (seed: number) => void
+  onPeerChange?: () => void
 }
 
 export function connectToRoom(
@@ -18,10 +20,11 @@ export function connectToRoom(
   onStart: RoomState['onStart'],
   onRestart: RoomState['onRestart'],
   buf: LockstepBuffer | null,
+  onPeerChange?: () => void,
 ): RoomState {
   const socket = new PartySocket({ host: location.host, room: roomCode })
   const state: RoomState = {
-    socket, hostId: null, myId: null, playerOrder: [], players: new Map(), onStart, onRestart,
+    socket, hostId: null, myId: null, peerIds: [], playerOrder: [], players: new Map(), onStart, onRestart, onPeerChange,
   }
 
   socket.addEventListener('message', (ev) => {
@@ -30,6 +33,22 @@ export function connectToRoom(
       case 'welcome':
         state.hostId = msg.hostId
         state.myId = msg.yourId
+        // If joining an existing room, the host is already there
+        if (msg.hostId !== msg.yourId && !state.peerIds.includes(msg.hostId)) {
+          state.peerIds.push(msg.hostId)
+        }
+        state.onPeerChange?.()
+        break
+      case 'peerJoined':
+        if (!state.peerIds.includes(msg.peerId)) state.peerIds.push(msg.peerId)
+        state.onPeerChange?.()
+        break
+      case 'peerLeft':
+        state.peerIds = state.peerIds.filter(id => id !== msg.peerId)
+        state.onPeerChange?.()
+        break
+      case 'hostChanged':
+        state.hostId = msg.hostId
         break
       case 'start':
         state.playerOrder = msg.playerOrder
@@ -53,6 +72,11 @@ export function connectToRoom(
 
 export function sendInput(state: RoomState, playerId: string, tick: number, frame: InputFrame): void {
   state.socket.send(JSON.stringify({ t: 'input', tick, playerId, frame }))
+}
+
+export function sendStateSync(state: RoomState, tick: number, frogs: FrogSyncData[], crates: CrateSyncData[]): void {
+  if (state.myId !== state.hostId) return
+  state.socket.send(JSON.stringify({ t: 'stateSync', tick, frogs, crates }))
 }
 
 export function sendReady(state: RoomState, name: string): void {

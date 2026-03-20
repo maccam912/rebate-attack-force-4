@@ -9,6 +9,13 @@ export default defineConfig({
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
+    proxy: {
+      '/parties': {
+        target: 'http://localhost:1999',
+        changeOrigin: true,
+        ws: true,
+      },
+    },
   },
   preview: {
     headers: {

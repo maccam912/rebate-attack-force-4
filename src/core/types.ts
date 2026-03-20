@@ -12,6 +12,13 @@ export type InputFrame = {
   elongate: boolean
   contract: boolean
   forfeit: boolean
+  /**
+   * Active player's authoritative frog position + velocity for this tick.
+   * Sent by the active player; non-active clients snap their copy of the frog to
+   * this before running simulation so physics divergence never accumulates.
+   * Omitted from non-active players' empty frames.
+   */
+  frogSnap?: { x: number; y: number; vx: number; vy: number }
 }
 
 export const EMPTY_INPUT: InputFrame = {
@@ -105,6 +112,9 @@ export type MapMeta = {
 }
 
 // ── Network ──────────────────────────────────────────────────────
+export type FrogSyncData  = { id: string; hp: number; x: number; y: number; vx: number; vy: number }
+export type CrateSyncData = { id: string; state: CrateState; x: number; y: number; vx: number; vy: number }
+
 export type Msg =
   | { t: 'welcome'; hostId: string; yourId: string }
   | { t: 'ready'; name: string }
@@ -112,6 +122,11 @@ export type Msg =
   | { t: 'input'; tick: number; playerId: string; frame: InputFrame }
   | { t: 'restart'; seed: number }
   | { t: 'desync'; tick: number; hash: number }
+  | { t: 'stateSync'; tick: number; frogs: FrogSyncData[]; crates: CrateSyncData[] }
+  | { t: 'hashCheck'; tick: number; hash: number }
+  | { t: 'peerJoined'; peerId: string }
+  | { t: 'peerLeft'; peerId: string }
+  | { t: 'hostChanged'; hostId: string }
 
 // ── Visual Events (render-layer only, not part of deterministic sim) ─
 export type VisualEvent =

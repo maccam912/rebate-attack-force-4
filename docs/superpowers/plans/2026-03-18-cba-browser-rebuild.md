@@ -1,4 +1,4 @@
-# Crate Before Attack — Browser Rebuild Implementation Plan
+# Rebate Attack Force 4 — Browser Rebuild Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -2871,7 +2871,7 @@ Also update `index.html` to have a canvas:
 ```html
 <!DOCTYPE html>
 <html>
-  <head><title>Crate Before Attack</title><style>body{margin:0;overflow:hidden}</style></head>
+  <head><title>Rebate Attack Force 4</title><style>body{margin:0;overflow:hidden}</style></head>
   <body><canvas id="canvas"></canvas><script type="module" src="/src/main.ts"></script></body>
 </html>
 ```
@@ -3229,7 +3229,7 @@ export function showLobby(onGameStart: (seed: number, map: string, playerOrder: 
   div.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1a1a2e;color:white;font-family:monospace;gap:16px'
 
   div.innerHTML = `
-    <h1 style="font-size:2rem;margin:0">Crate Before Attack</h1>
+    <h1 style="font-size:2rem;margin:0">Rebate Attack Force 4</h1>
     <div id="lobby-create-join" style="display:flex;gap:12px">
       <button id="btn-create" style="padding:12px 24px;font-size:1rem;cursor:pointer">Create Game</button>
       <input id="input-code" placeholder="Room code" style="padding:12px;font-size:1rem;width:120px;text-transform:uppercase">

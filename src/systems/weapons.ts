@@ -6,6 +6,7 @@ import { placeDynamite } from '../entities/dynamite'
 import { onWeaponFired, onProjectileResolved } from './turns'
 import { transitionPawn } from '../entities/frog'
 import { MAX_GOLF_CHARGE_TICKS } from '../core/loop'
+import { deterministicSin, deterministicCos, deterministicHypot } from '../core/math'
 
 const BLAST_FORCE = 8
 const MAX_DAMAGE = 50
@@ -42,9 +43,9 @@ export function explodeAt(
     const fp = frogPositions.get(frog.id)
     if (!fp) continue
     const dx = fp.x - pos.x, dy = fp.y - pos.y
-    const dist = Math.hypot(dx, dy)
-    if (dist >= radius) continue
+    const dist = deterministicHypot(dx, dy)
     const t = 1 - dist / radius
+    if (t <= 0) continue  // outside blast radius
     frog.hp -= maxDamage * t
     const len = dist || 1
     applyImpulseCb(frog.id, { x: (dx / len) * BLAST_FORCE * t, y: (dy / len) * BLAST_FORCE * t })
@@ -86,8 +87,8 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
     case 'bazooka':
     case 'grenade': {
       spawnProjectile(weapon, pos, {
-        x: Math.cos(angle) * LAUNCH_SPEED,
-        y: Math.sin(angle) * LAUNCH_SPEED,
+        x: deterministicCos(angle) * LAUNCH_SPEED,
+        y: deterministicSin(angle) * LAUNCH_SPEED,
       }, world)
       onWeaponFired(world, null)  // resolveAtTick set dynamically on explosion
       break
@@ -98,7 +99,7 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
       const pellets: { endPos: Vec2 }[] = []
       for (let i = 0; i < SHOTGUN_PELLETS; i++) {
         const pelletAngle = angle + (i - 2) * SHOTGUN_SPREAD
-        const dir = { x: Math.cos(pelletAngle), y: Math.sin(pelletAngle) }
+        const dir = { x: deterministicCos(pelletAngle), y: deterministicSin(pelletAngle) }
         const hit = world.rapier.castRay(new RAPIER.Ray(pos, dir), 400, true)
         if (hit && hit.collider) {
           const hitPos = { x: pos.x + dir.x * hit.timeOfImpact, y: pos.y + dir.y * hit.timeOfImpact }
@@ -122,11 +123,11 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
     case 'golfclub': {
       const capped = Math.min(chargeFrames, MAX_GOLF_CHARGE_TICKS)
       const strength = capped / MAX_GOLF_CHARGE_TICKS
-      const dir = { x: Math.cos(angle), y: Math.sin(angle) }
+      const dir = { x: deterministicCos(angle), y: deterministicSin(angle) }
       for (const other of world.frogs.values()) {
         if (other.id === frog.id || other.state.t === 'Dead') continue
         const op = world.rapier.getRigidBody(other.rapierBodyHandle).translation()
-        const dist = Math.hypot(op.x - pos.x, op.y - pos.y)
+        const dist = deterministicHypot(op.x - pos.x, op.y - pos.y)
         if (dist < 40) {
           world.rapier.getRigidBody(other.rapierBodyHandle)
             .applyImpulse({ x: dir.x * BLAST_FORCE * 3 * strength, y: dir.y * BLAST_FORCE * 3 * strength }, true)

@@ -3,6 +3,7 @@ import type { Vec2, InputFrame, Frog } from '../core/types'
 import type { World } from '../core/world'
 import { PHYSICS_STEP, TONGUE_SPEED, MAX_TONGUE_LENGTH, BUNGEE_FACTOR } from '../core/loop'
 import { FROG_RADIUS } from '../entities/frog'
+import { deterministicSin, deterministicCos, deterministicHypot } from '../core/math'
 
 const BUNGEE_SPRING = 0.08
 const ELONGATE_RATE = 3
@@ -20,7 +21,7 @@ export function advanceTongueTip(
 ): Vec2 | null {
   const nx = tipPos.x + direction.x * speed * dt
   const ny = tipPos.y + direction.y * speed * dt
-  if (Math.hypot(nx, ny) >= maxLength) return null
+  if (deterministicHypot(nx, ny) >= maxLength) return null
   return { x: nx, y: ny }
 }
 
@@ -63,7 +64,7 @@ function getEffectiveAnchor(anchorPos: Vec2, wrapPoints: Vec2[]): Vec2 {
 function getChainLength(anchorPos: Vec2, wrapPoints: Vec2[]): number {
   let len = 0
   let prev = anchorPos
-  for (const wp of wrapPoints) { len += Math.hypot(wp.x - prev.x, wp.y - prev.y); prev = wp }
+  for (const wp of wrapPoints) { len += deterministicHypot(wp.x - prev.x, wp.y - prev.y); prev = wp }
   return len
 }
 
@@ -77,7 +78,7 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
     if (ts.t === 'PlayerTurn' && ts.phase.t === 'Fired') return
     if (world.tick - world.lastWeaponFiredTick < 30) return
     const angle = (input.aimAngle / 65536) * 2 * Math.PI
-    const dir: Vec2 = { x: Math.cos(angle), y: Math.sin(angle) }
+    const dir: Vec2 = { x: deterministicCos(angle), y: deterministicSin(angle) }
     const pos = world.rapier.getRigidBody(frog.rapierBodyHandle).translation()
     // Start tip just outside frog's collider so the first ray cast doesn't hit the frog itself
     const tipStart = { x: pos.x + dir.x * (FROG_RADIUS + 2), y: pos.y + dir.y * (FROG_RADIUS + 2) }
@@ -102,7 +103,7 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
         x: phase.tipPos.x + phase.direction.x * hit.timeOfImpact,
         y: phase.tipPos.y + phase.direction.y * hit.timeOfImpact,
       }
-      const dist = Math.hypot(hitPt.x - frogPos.x, hitPt.y - frogPos.y)
+      const dist = deterministicHypot(hitPt.x - frogPos.x, hitPt.y - frogPos.y)
       const restLength = dist * BUNGEE_FACTOR
       frog.state = { t: 'Tongue', phase: { t: 'Attached', anchorPos: hitPt, restLength, totalLength: dist, wrapPoints: [] } }
       attachJoint(frog, hitPt, restLength, world)
@@ -126,7 +127,7 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
     const frogPos = frogBody.translation()
     const anchor = getEffectiveAnchor(phase.anchorPos, phase.wrapPoints)
     const dx = anchor.x - frogPos.x, dy = anchor.y - frogPos.y
-    const len = Math.hypot(dx, dy) || 1
+    const len = deterministicHypot(dx, dy) || 1
     const tx = -dy / len, ty = dx / len
     if (input.left)  frogBody.applyImpulse({ x: -tx * SWING_IMPULSE, y: -ty * SWING_IMPULSE }, true)
     if (input.right) frogBody.applyImpulse({ x:  tx * SWING_IMPULSE, y:  ty * SWING_IMPULSE }, true)
@@ -150,7 +151,7 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
  *  Hits within WRAP_EPSILON of b are ignored to avoid false positives at the target anchor. */
 function castSegmentExcludeFrog(a: Vec2, b: Vec2, frogBody: RAPIER.RigidBody, world: World): Vec2 | null {
   const dx = b.x - a.x, dy = b.y - a.y
-  const dist = Math.hypot(dx, dy)
+  const dist = deterministicHypot(dx, dy)
   if (dist < 0.001) return null
   const dir = { x: dx / dist, y: dy / dist }
   const ray = new RAPIER.Ray(a, dir)

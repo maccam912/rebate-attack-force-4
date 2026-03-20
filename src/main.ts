@@ -13,15 +13,15 @@ import { runMovementSystem } from './systems/movement'
 import { runPhysicsSystem } from './systems/physics'
 import { runTurnSystem, startPlayerTurn } from './systems/turns'
 import { spawnCrate } from './entities/crate'
-import { createHudGfx, updateHud } from './render/hud-gfx'
+import { createHudGfx, updateHud, updateDebugPanel } from './render/hud-gfx'
 import { updateEffects, spawnExplosion, spawnDamageNumber, spawnShotgunBlast, spawnGolfSwing } from './render/effects-gfx'
 import { addTrauma } from './render/camera-shake'
 import { createParticlePool, updateParticles, drawParticles } from './render/particles'
 import { initInputListeners, captureInput, DEFAULT_KEYS, getMouseAimAngle } from './systems/input'
-import type { InputFrame } from './core/types'
+import type { InputFrame, FrogSyncData, CrateSyncData } from './core/types'
 import { createLockstepBuffer, addInputFrame, getInputsForTick } from './net/lockstep'
 import type { RoomState } from './net/party'
-import { sendInput } from './net/party'
+import { sendInput, sendStateSync } from './net/party'
 import * as PIXI from 'pixi.js'
 
 async function main() {
@@ -31,8 +31,8 @@ async function main() {
 
   if (isOnline) {
     const { showLobby } = await import('./ui/lobby')
-    showLobby(async (seed, _map, playerOrder) => {
-      await startGame(playerOrder, seed, true)
+    showLobby(async (seed, _map, playerOrder, roomState) => {
+      await startGame(playerOrder, seed, true, roomState)
     })
     return
   }
@@ -41,6 +41,16 @@ async function main() {
 }
 
 async function startGame(playerOrder: string[], seed: number, online: boolean, roomState?: RoomState) {
+  // Capture console.log so messages appear in the on-screen debug panel
+  const dbgLog: string[] = []
+  const _origLog = console.log
+  console.log = (...args: unknown[]) => {
+    _origLog.apply(console, args)
+    const line = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')
+    dbgLog.push(line)
+    if (dbgLog.length > 6) dbgLog.shift()
+  }
+
   const canvas = document.getElementById('canvas') as HTMLCanvasElement
   const app = await createPixiApp(canvas)
   const vp = createViewport(app)
@@ -114,7 +124,10 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
   const lockstepBuf = online ? createLockstepBuffer(playerOrder) : null
   const myPlayerId = online && roomState ? roomState.myId ?? playerOrder[0] : playerOrder[0]
 
-  // Wire incoming peer inputs into the lockstep buffer
+  // Sync status updated by incoming hashCheck messages
+  let syncOk: boolean | null = null
+
+  // Wire incoming peer inputs into the lockstep buffer; also apply host state syncs
   if (online && roomState && lockstepBuf) {
     const origOnMessage = roomState.socket.onmessage
     void origOnMessage
@@ -124,8 +137,55 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
         if (msg.t === 'input' && msg.playerId !== myPlayerId) {
           addInputFrame(lockstepBuf, msg.playerId, msg.tick, msg.frame)
         }
+        if (msg.t === 'stateSync') {
+          applyStateSync(world, msg.frogs, msg.crates)
+        }
+        if (msg.t === 'hashCheck') {
+          const myHash = gameStateHash(world)
+          const match = myHash === msg.hash
+          if (!match) console.log(`DESYNC tick=${msg.tick} host=${msg.hash.toString(16)} me=${myHash.toString(16)}`)
+          syncOk = match
+        }
       } catch { /* ignore */ }
     })
+  }
+
+  function applyStateSync(w: typeof world, frogs: FrogSyncData[], crates: CrateSyncData[]): void {
+    for (const fs of frogs) {
+      const frog = w.frogs.get(fs.id)
+      if (!frog || frog.state.t === 'Dead') continue
+      const body = w.rapier.getRigidBody(frog.rapierBodyHandle)
+      body.setTranslation({ x: fs.x, y: fs.y }, true)
+      body.setLinvel({ x: fs.vx, y: fs.vy }, true)
+      frog.hp = fs.hp
+    }
+    for (const cs of crates) {
+      const crate = w.crates.get(cs.id)
+      if (!crate || cs.state.t === 'Collected') continue
+      const body = w.rapier.getRigidBody(crate.rapierBodyHandle)
+      if (body) {
+        body.setTranslation({ x: cs.x, y: cs.y }, true)
+        body.setLinvel({ x: cs.vx, y: cs.vy }, true)
+      }
+      crate.state = cs.state
+    }
+  }
+
+  function gameStateHash(w: typeof world): number {
+    let h = 2166136261 >>> 0
+    const mix = (v: number) => { h = Math.imul(h ^ (v | 0), 16777619) >>> 0 }
+    mix(w.tick)
+    for (const frog of w.frogs.values()) {
+      if (frog.state.t === 'Dead') { mix(0xDEAD); continue }
+      const b = w.rapier.getRigidBody(frog.rapierBodyHandle)
+      const p = b.translation(), v = b.linvel()
+      mix(Math.round(p.x * 10))
+      mix(Math.round(p.y * 10))
+      mix(Math.round(v.x * 10))
+      mix(Math.round(v.y * 10))
+      mix(Math.round(frog.hp))
+    }
+    return h
   }
 
   function getLocalInputs(_tick: number): Map<string, InputFrame> | null {
@@ -171,17 +231,38 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
         : mouseY
       const angle = getMouseAimAngle(mouseX, mouseY, frogScreenX, frogScreenY)
       const frame = captureInput(DEFAULT_KEYS, angle)
+      // Include authoritative position so non-active clients snap before simulation
+      if (activeFrog && frogBody && activeFrog.state.t !== 'Dead') {
+        const p = frogBody.translation(), v = frogBody.linvel()
+        frame.frogSnap = { x: p.x, y: p.y, vx: v.x, vy: v.y }
+      }
       addInputFrame(lockstepBuf, myPlayerId, tick, frame)
       sendInput(roomState, myPlayerId, tick, frame)
     } else {
-      // Add empty input for non-active local player slot
+      // Non-active player: send empty inputs so the active peer's lockstep can advance
       const empty: InputFrame = { left:false, right:false, jump:false, mouseDown:false, aimAngle:0, elongate:false, contract:false, forfeit:false }
       addInputFrame(lockstepBuf, myPlayerId, tick, empty)
+      sendInput(roomState, myPlayerId, tick, empty)
     }
     return getInputsForTick(lockstepBuf, tick)
   }
 
   const systems = [
+    // Apply authoritative frog position from active player's input.
+    // Only non-active clients snap — the active player IS the authority and never corrects themselves.
+    (w: typeof world, inputs: Map<string, InputFrame>) => {
+      if (!online) return
+      const ts = w.turnState
+      const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId : ts.t === 'Retreat' ? ts.playerId : null
+      if (!activePlayerId || activePlayerId === myPlayerId) return
+      const snap = inputs.get(activePlayerId)?.frogSnap
+      if (!snap) return
+      const frog = [...w.frogs.values()].find(f => f.playerId === activePlayerId)
+      if (!frog || frog.state.t === 'Dead') return
+      const body = w.rapier.getRigidBody(frog.rapierBodyHandle)
+      body.setTranslation({ x: snap.x, y: snap.y }, true)
+      body.setLinvel({ x: snap.vx, y: snap.vy }, true)
+    },
     (w: typeof world, inputs: Map<string, InputFrame>) => {
       for (const frog of w.frogs.values()) {
         const input = inputs.get(frog.playerId)
@@ -194,13 +275,38 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
     runTurnSystem,
   ]
 
-  // Hook per-turn crate spawning: detect PlayerTurn transitions
+  // Hook per-turn crate spawning and host state sync: detect PlayerTurn transitions
   let prevTurnPlayerId: string | null = null
   systems.push((_w) => {
     const ts = _w.turnState
     if (ts.t === 'PlayerTurn' && ts.playerId !== prevTurnPlayerId) {
       prevTurnPlayerId = ts.playerId
       spawnCrate(_w, loadedMap.widthPx)
+
+      // Host broadcasts authoritative state at each turn boundary so non-host
+      // clients can correct any accumulated physics drift
+      if (online && roomState && roomState.myId === roomState.hostId) {
+        const frogsSnap: FrogSyncData[] = [..._w.frogs.values()]
+          .filter(f => f.state.t !== 'Dead')
+          .map(f => {
+            const b = _w.rapier.getRigidBody(f.rapierBodyHandle)
+            const p = b.translation(), v = b.linvel()
+            return { id: f.id, hp: f.hp, x: p.x, y: p.y, vx: v.x, vy: v.y }
+          })
+        const cratesSnap: CrateSyncData[] = [..._w.crates.values()]
+          .filter(c => c.state.t !== 'Collected')
+          .map(c => {
+            const b = _w.rapier.getRigidBody(c.rapierBodyHandle)
+            const p = b.translation(), v = b.linvel()
+            return { id: c.id, state: c.state, x: p.x, y: p.y, vx: v.x, vy: v.y }
+          })
+        sendStateSync(roomState, _w.tick, frogsSnap, cratesSnap)
+      }
+    }
+
+    // Host broadcasts a state hash every 60 ticks for live desync detection
+    if (online && roomState && roomState.myId === roomState.hostId && _w.tick % 60 === 0) {
+      roomState.socket.send(JSON.stringify({ t: 'hashCheck', tick: _w.tick, hash: gameStateHash(_w) }))
     }
   })
 
@@ -246,6 +352,15 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
       const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId : ts.t === 'Retreat' ? ts.playerId : null
       const activeFrog = activePlayerId ? [...world.frogs.values()].find(f => f.playerId === activePlayerId) : null
       updateHud(hud, world.turnState, sw, sh, activeFrog?.state.t)
+
+      // Build debug panel content
+      const dbgLines: string[] = []
+      dbgLines.push(`tick:${world.tick} ${online ? (roomState?.myId === roomState?.hostId ? 'host' : 'client') : 'local'}`)
+      for (const frog of world.frogs.values()) {
+        dbgLines.push(`${frog.playerId.slice(0,6)}: ${frog.state.t} ${Math.round(frog.hp)}hp`)
+      }
+      if (dbgLog.length) dbgLines.push(...dbgLog)
+      updateDebugPanel(hud, dbgLines, syncOk, sw)
     },
   })
 }

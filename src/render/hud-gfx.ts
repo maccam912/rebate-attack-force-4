@@ -8,6 +8,8 @@ export type HudGfx = {
   retreatBanner: PIXI.Text
   controlsPanel: PIXI.Container
   controlsText: PIXI.Text
+  debugPanel: PIXI.Container
+  debugText: PIXI.Text
 }
 
 const CTRL_BG_COLOR  = 0x000000
@@ -44,7 +46,19 @@ export function createHudGfx(parent: PIXI.Container): HudGfx {
   controlsPanel.addChild(ctrlBg, controlsText)
   root.addChild(controlsPanel)
 
-  return { root, timerText, weaponBadge, retreatBanner, controlsPanel, controlsText }
+  // Debug panel (top-right corner)
+  const debugPanel = new PIXI.Container()
+  const debugBg = new PIXI.Graphics()
+  debugBg.label = 'bg'
+  const debugText = new PIXI.Text({
+    text: '',
+    style: { fontSize: 11, fill: 0xffffff, fontFamily: 'monospace', leading: 2 },
+  })
+  debugText.label = 'text'
+  debugPanel.addChild(debugBg, debugText)
+  root.addChild(debugPanel)
+
+  return { root, timerText, weaponBadge, retreatBanner, controlsPanel, controlsText, debugPanel, debugText }
 }
 
 export function updateHud(
@@ -166,4 +180,45 @@ function updateControls(
   // Bottom-centre of screen
   hud.controlsPanel.x = (screenW - tw) / 2
   hud.controlsPanel.y = screenH - th - 16
+}
+
+const DBG_PAD = 6
+const DBG_BG  = 0x000000
+const DBG_ALPHA = 0.55
+
+export function updateDebugPanel(
+  hud: HudGfx,
+  lines: string[],
+  syncOk: boolean | null,
+  screenW: number,
+): void {
+  if (!lines.length) { hud.debugPanel.visible = false; return }
+  hud.debugPanel.visible = true
+
+  const syncLine = syncOk === null ? 'sync: …'
+    : syncOk ? 'sync: ✓'
+    : 'sync: ✗ DESYNC'
+  const syncColor = syncOk === false ? 0xff4444 : 0x88ff88
+
+  hud.debugText.text = [...lines, syncLine].join('\n')
+
+  // Tint the last line (sync status) by rebuilding with a separate text would be complex;
+  // colour the whole panel red on desync for visibility instead.
+  hud.debugText.style.fill = syncOk === false ? 0xff9999 : 0xffffff
+
+  const tw = hud.debugText.width  + DBG_PAD * 2
+  const th = hud.debugText.height + DBG_PAD * 2
+
+  const bg = hud.debugPanel.getChildByLabel('bg') as PIXI.Graphics
+  bg.clear()
+  bg.roundRect(0, 0, tw, th, 4).fill({ color: DBG_BG, alpha: syncOk === false ? 0.8 : DBG_ALPHA })
+  if (syncOk === false) bg.roundRect(0, 0, tw, th, 4).stroke({ color: 0xff4444, width: 1, alpha: 0.8 })
+
+  hud.debugText.x = DBG_PAD
+  hud.debugText.y = DBG_PAD
+
+  hud.debugPanel.x = screenW - tw - 6
+  hud.debugPanel.y = 6
+
+  void syncColor  // used above via style.fill logic
 }

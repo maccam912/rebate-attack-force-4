@@ -1,13 +1,13 @@
 import type { RoomState } from '../net/party'
 import { sendReady, sendStart } from '../net/party'
 
-export function showLobby(onGameStart: (seed: number, map: string, playerOrder: string[]) => void): void {
+export function showLobby(onGameStart: (seed: number, map: string, playerOrder: string[], roomState: RoomState) => void): void {
   const div = document.createElement('div')
   div.id = 'lobby'
   div.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1a1a2e;color:white;font-family:monospace;gap:16px'
 
   div.innerHTML = `
-    <h1 style="font-size:2rem;margin:0">Crate Before Attack</h1>
+    <h1 style="font-size:2rem;margin:0">Rebate Attack Force 4</h1>
     <div id="lobby-create-join" style="display:flex;gap:12px">
       <button id="btn-create" style="padding:12px 24px;font-size:1rem;cursor:pointer">Create Game</button>
       <input id="input-code" placeholder="Room code" style="padding:12px;font-size:1rem;width:120px;text-transform:uppercase">
@@ -42,16 +42,26 @@ export function showLobby(onGameStart: (seed: number, map: string, playerOrder: 
 
     import('../net/party').then(({ connectToRoom }) => {
       roomState = connectToRoom(code, (seed, map, playerOrder) => {
+        // Joiners reach here when they receive the 'start' broadcast
         div.remove()
-        onGameStart(seed, map, playerOrder)
+        onGameStart(seed, map, playerOrder, roomState!)
       }, (_seed) => {
         // restart handled in game
-      }, null)
+      }, null, () => {
+        // Update player count whenever peers join/leave
+        const count = 1 + (roomState?.peerIds.length ?? 0)
+        document.getElementById('player-list')!.textContent = `${count} player${count === 1 ? '' : 's'} connected`
+      })
 
       document.getElementById('btn-start')!.onclick = () => {
         if (roomState) {
           const seed = crypto.getRandomValues(new Uint32Array(1))[0]
-          sendStart(roomState, seed, 'dome', roomState.playerOrder)
+          // Build player order: host first, then peers in join order
+          const playerOrder = [roomState.myId!, ...roomState.peerIds]
+          sendStart(roomState, seed, 'dome', playerOrder)
+          // Host doesn't receive its own broadcast — trigger start locally
+          div.remove()
+          onGameStart(seed, 'dome', playerOrder, roomState)
         }
       }
       document.getElementById('btn-ready')!.onclick = () => {

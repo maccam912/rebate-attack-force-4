@@ -1,4 +1,4 @@
-# Crate Before Attack — Browser Rebuild Design Spec
+# Rebate Attack Force 4 — Browser Rebuild Design Spec
 **Date:** 2026-03-17
 **Stack:** TypeScript · Pixi.js · Rapier2D · Partykit
 
