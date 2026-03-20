@@ -28,7 +28,7 @@ export function tickFuses(
   }
 }
 
-/** Pure: compute and apply explosion damage + mark frog dead if hp <= 0 */
+/** Compute and apply explosion damage + blast frogs into hurt flight */
 export function explodeAt(
   pos: Vec2,
   radius: number,
@@ -49,6 +49,7 @@ export function explodeAt(
     const len = dist || 1
     applyImpulseCb(frog.id, { x: (dx / len) * BLAST_FORCE * t, y: (dy / len) * BLAST_FORCE * t })
     if (frog.hp <= 0) transitionPawn(frog, 'hpZero')
+    else transitionPawn(frog, 'blasted')
   }
 }
 

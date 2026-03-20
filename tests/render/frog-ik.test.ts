@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { solveTwoBoneIK, updateFootAnchors, createLegState, lerpArc, type LegState } from '../../src/render/frog-ik'
+import { solveTwoBoneIK, updateFootAnchors, createLegState, lerpArc } from '../../src/render/frog-ik'
 
 describe('solveTwoBoneIK', () => {
   it('places knee when foot is directly below hip', () => {

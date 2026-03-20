@@ -39,6 +39,10 @@ export type FrogGfx = {
   tongueRetractTimer: number
   tongueRetractFrom: Vec2 | null
   mouth: PIXI.Graphics
+  healthLabel: PIXI.Text
+  bodyGroup: PIXI.Container
+  tumbleAngle: number
+  tumbleSpeed: number
 }
 
 export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
@@ -47,12 +51,20 @@ export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
   const lEye = new PIXI.Graphics(), rEye = new PIXI.Graphics()
   const lLeg = new PIXI.Graphics(), rLeg = new PIXI.Graphics()
   const mouth = new PIXI.Graphics()
-  root.addChild(lLeg, rLeg, body, mouth, lEye, rEye)
+  const healthLabel = new PIXI.Text({
+    text: '100',
+    style: { fontSize: 11, fill: 0xffffff, fontWeight: 'bold', stroke: { color: 0x000000, width: 3 } },
+  })
+  healthLabel.anchor.set(0.5, 1)
+  healthLabel.y = -FROG_RADIUS * 1.6
+  const bodyGroup = new PIXI.Container()
+  bodyGroup.addChild(lLeg, rLeg, body, mouth, lEye, rEye)
+  root.addChild(bodyGroup, healthLabel)
   redrawBody(body, color)
   lEye.x = -FROG_RADIUS * 0.5; lEye.y = -FROG_RADIUS * 0.75
   rEye.x =  FROG_RADIUS * 0.5; rEye.y = -FROG_RADIUS * 0.75
   return {
-    root, body, lEye, rEye, lLeg, rLeg, mouth,
+    root, body, lEye, rEye, lLeg, rLeg, mouth, healthLabel, bodyGroup,
     blinkTimer: 360 + frogIndex * 47,
     blinkInterval: 360 + Math.floor(Math.random() * 240),
     prevStateT: 'Idle',
@@ -60,6 +72,8 @@ export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
     legState: createLegState({ x: 0, y: 0 }),
     tongueRetractTimer: 0,
     tongueRetractFrom: null,
+    tumbleAngle: 0,
+    tumbleSpeed: 0,
   }
 }
 
@@ -75,6 +89,20 @@ export function updateFrogGfx(
   _tick: number,
   jumpCharge?: number,
 ): void {
+  // Tumble rotation
+  if (hurtFlight) {
+    if (gfx.tumbleSpeed === 0) {
+      gfx.tumbleSpeed = vel.x > 0 ? 0.15 : -0.15
+      gfx.tumbleSpeed += (vel.y < 0 ? -0.05 : 0.05)
+    }
+    gfx.tumbleAngle += gfx.tumbleSpeed
+  } else if (stateT === 'Idle' || stateT === 'Walk' || stateT === 'Dead') {
+    gfx.tumbleAngle *= 0.85
+    if (Math.abs(gfx.tumbleAngle) < 0.01) gfx.tumbleAngle = 0
+    gfx.tumbleSpeed = 0
+  }
+  gfx.bodyGroup.rotation = gfx.tumbleAngle
+
   // Detect state transitions
   const prevState = gfx.prevStateT
   gfx.prevStateT = stateT

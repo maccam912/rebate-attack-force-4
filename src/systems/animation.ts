@@ -27,6 +27,7 @@ export function updateAnimation(world: World, activeAimAngle?: number): void {
       updateFrogGfx(gfx, frog.color, { x: 0, y: 0 }, null, { x: gfx.root.x, y: gfx.root.y },
         'Dead', false, null, world.tick)
       gfx.root.alpha = 0.5
+      gfx.healthLabel.visible = false
       continue
     }
 
@@ -92,5 +93,8 @@ export function updateAnimation(world: World, activeAimAngle?: number): void {
       }
     }
     drawMouth(gfx.mouth, tongueOut, tongueDir, frog.color)
+
+    gfx.healthLabel.visible = true
+    gfx.healthLabel.text = String(Math.max(0, Math.round(frog.hp)))
   }
 }

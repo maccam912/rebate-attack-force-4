@@ -5,7 +5,7 @@ export const FROG_RADIUS = 14
 
 export type PawnEvent =
   | 'jump' | 'groundContact' | 'noGroundContact'
-  | 'fireTongue' | 'tongueMiss' | 'tongueRelease' | 'hpZero'
+  | 'fireTongue' | 'tongueMiss' | 'tongueRelease' | 'hpZero' | 'blasted'
 
 const PLAYER_COLORS = [
   0xe74c3c, 0x3498db, 0x2ecc71, 0xf39c12,
@@ -56,6 +56,9 @@ export function transitionPawn(frog: Frog, event: PawnEvent): void {
       break
     case 'tongueRelease':
       if (s.t === 'Tongue') frog.state = { t: 'Flight', hurt: false }
+      break
+    case 'blasted':
+      frog.state = { t: 'Flight', hurt: true }
       break
   }
 }

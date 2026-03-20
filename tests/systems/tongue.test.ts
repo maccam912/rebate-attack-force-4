@@ -34,4 +34,11 @@ describe('computeWrapPoints', () => {
     const result = computeWrapPoints({x:0,y:0}, {x:100,y:0}, existing, castRay)
     expect(result.length).toBeLessThan(existing.length)
   })
+
+  it('unwraps single wrap point when direct LOS to anchor is clear', () => {
+    const castRay = (_a: Vec2, _b: Vec2): Vec2 | null => null
+    const existing = [{x:50,y:0}]
+    const result = computeWrapPoints({x:0,y:0}, {x:100,y:0}, existing, castRay)
+    expect(result).toEqual([])
+  })
 })

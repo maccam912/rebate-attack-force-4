@@ -1,0 +1,140 @@
+<h2>Jump Animation Sequence</h2>
+<p class="subtitle">Currently: body squishes during charge, then launches. What should the full jump cycle look like?</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image" style="display:flex;align-items:center;justify-content:center;padding:20px;background:#1a2740;gap:8px;">
+      <svg width="320" height="130" viewBox="0 0 320 130">
+        <!-- Phase 1: Idle -->
+        <g transform="translate(40,60)">
+          <path d="M0,-16 C-20,-16 -24,-4 -22,8 C-20,20 -12,24 0,24 C12,24 20,20 22,8 C24,-4 20,-16 0,-16Z" fill="#2ecc71"/>
+          <ellipse cx="-8" cy="-18" rx="7" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="8" cy="-18" rx="7" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-7" cy="-18" r="3" fill="#111"/>
+          <circle cx="9" cy="-18" r="3" fill="#111"/>
+          <text x="0" y="45" text-anchor="middle" fill="#888" font-size="10">idle</text>
+        </g>
+        <!-- Phase 2: Squat (compress + widen) -->
+        <g transform="translate(120,60)">
+          <ellipse cx="0" cy="8" rx="26" ry="16" fill="#2ecc71"/>
+          <ellipse cx="-8" cy="-6" rx="7" ry="5" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="8" cy="-6" rx="7" ry="5" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-7" cy="-5" r="3" fill="#111"/>
+          <circle cx="9" cy="-5" r="3" fill="#111"/>
+          <!-- Squint lids -->
+          <rect x="-15" y="-10" width="14" height="4" fill="#2ecc71" rx="1"/>
+          <rect x="1" y="-10" width="14" height="4" fill="#2ecc71" rx="1"/>
+          <!-- Legs tucked -->
+          <path d="M-14,18 Q-20,28 -12,30" stroke="#1a9e54" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M14,18 Q20,28 12,30" stroke="#1a9e54" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <text x="0" y="50" text-anchor="middle" fill="#888" font-size="10">squat</text>
+        </g>
+        <!-- Phase 3: Launch (stretch vertically) -->
+        <g transform="translate(200,50)">
+          <ellipse cx="0" cy="0" rx="16" ry="26" fill="#2ecc71"/>
+          <ellipse cx="-6" cy="-24" rx="6" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="6" cy="-24" rx="6" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-5" cy="-25" r="3" fill="#111"/>
+          <circle cx="7" cy="-25" r="3" fill="#111"/>
+          <!-- Legs extended down -->
+          <path d="M-10,18 Q-14,35 -8,45" stroke="#1a9e54" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M10,18 Q14,35 8,45" stroke="#1a9e54" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <ellipse cx="-7" cy="46" rx="5" ry="3" fill="#178a4a"/>
+          <ellipse cx="9" cy="46" rx="5" ry="3" fill="#178a4a"/>
+          <text x="0" y="65" text-anchor="middle" fill="#888" font-size="10">launch</text>
+        </g>
+        <!-- Phase 4: Landing (re-squash) -->
+        <g transform="translate(280,60)">
+          <ellipse cx="0" cy="6" rx="24" ry="14" fill="#2ecc71"/>
+          <ellipse cx="-8" cy="-6" rx="6" ry="5" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="8" cy="-6" rx="6" ry="5" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-7" cy="-6" r="3" fill="#111"/>
+          <circle cx="9" cy="-6" r="3" fill="#111"/>
+          <!-- Legs splayed -->
+          <path d="M-14,14 Q-22,22 -18,28" stroke="#1a9e54" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M14,14 Q22,22 18,28" stroke="#1a9e54" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <ellipse cx="-17" cy="29" rx="5" ry="3" fill="#178a4a"/>
+          <ellipse cx="19" cy="29" rx="5" ry="3" fill="#178a4a"/>
+          <text x="0" y="50" text-anchor="middle" fill="#888" font-size="10">land squash</text>
+        </g>
+
+        <!-- Arrows -->
+        <line x1="65" y1="60" x2="90" y2="60" stroke="#666" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <line x1="148" y1="60" x2="172" y2="50" stroke="#666" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <line x1="225" y1="60" x2="250" y2="60" stroke="#666" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <defs><marker id="arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L6,3 L0,6Z" fill="#666"/></marker></defs>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>Squash & Stretch Cycle</h3>
+      <p>Idle &rarr; squat (compress wide, squint eyes, tuck legs) &rarr; launch (stretch tall, legs trail) &rarr; land (re-squash on impact, then spring back to idle). Classic animation principle, very satisfying.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image" style="display:flex;align-items:center;justify-content:center;padding:20px;background:#1a2740;">
+      <svg width="320" height="130" viewBox="0 0 320 130">
+        <!-- Same as A but with anticipation wobble and particles -->
+        <g transform="translate(40,60)">
+          <path d="M0,-16 C-20,-16 -24,-4 -22,8 C-20,20 -12,24 0,24 C12,24 20,20 22,8 C24,-4 20,-16 0,-16Z" fill="#2ecc71"/>
+          <ellipse cx="-8" cy="-18" rx="7" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="8" cy="-18" rx="7" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-7" cy="-18" r="3" fill="#111"/>
+          <circle cx="9" cy="-18" r="3" fill="#111"/>
+          <text x="0" y="45" text-anchor="middle" fill="#888" font-size="10">idle</text>
+        </g>
+        <!-- Anticipation: slight upward stretch before squat -->
+        <g transform="translate(110,55)">
+          <ellipse cx="0" cy="0" rx="18" ry="22" fill="#2ecc71"/>
+          <ellipse cx="-7" cy="-20" rx="6" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="7" cy="-20" rx="6" ry="6" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-6" cy="-21" r="3" fill="#111"/>
+          <circle cx="8" cy="-21" r="3" fill="#111"/>
+          <!-- ! mark -->
+          <text x="16" y="-22" fill="#ffcc00" font-size="14" font-weight="bold">!</text>
+          <text x="0" y="45" text-anchor="middle" fill="#888" font-size="10">anticipate</text>
+        </g>
+        <!-- Squat with wobble lines -->
+        <g transform="translate(180,60)">
+          <ellipse cx="0" cy="8" rx="26" ry="14" fill="#2ecc71"/>
+          <ellipse cx="-8" cy="-4" rx="6" ry="4" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="8" cy="-4" rx="6" ry="4" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-7" cy="-3" r="3" fill="#111"/>
+          <circle cx="9" cy="-3" r="3" fill="#111"/>
+          <!-- Shake lines -->
+          <line x1="-30" y1="4" x2="-28" y2="0" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="-30" y1="10" x2="-28" y2="8" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="28" y1="0" x2="30" y2="4" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="28" y1="8" x2="30" y2="10" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="0" y="42" text-anchor="middle" fill="#888" font-size="10">wobble squat</text>
+        </g>
+        <!-- Launch with speed lines -->
+        <g transform="translate(260,45)">
+          <ellipse cx="0" cy="0" rx="14" ry="24" fill="#2ecc71"/>
+          <ellipse cx="-5" cy="-22" rx="5" ry="5" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <ellipse cx="5" cy="-22" rx="5" ry="5" fill="white" stroke="#2ecc71" stroke-width="1.5"/>
+          <circle cx="-4" cy="-23" r="2.5" fill="#111"/>
+          <circle cx="6" cy="-23" r="2.5" fill="#111"/>
+          <!-- Speed lines below -->
+          <line x1="-8" y1="30" x2="-8" y2="45" stroke="#aaa" stroke-width="1" opacity="0.5"/>
+          <line x1="0" y1="28" x2="0" y2="48" stroke="#aaa" stroke-width="1" opacity="0.6"/>
+          <line x1="8" y1="30" x2="8" y2="45" stroke="#aaa" stroke-width="1" opacity="0.5"/>
+          <!-- Dust puffs -->
+          <circle cx="-12" cy="42" r="4" fill="white" opacity="0.3"/>
+          <circle cx="0" cy="45" r="5" fill="white" opacity="0.25"/>
+          <circle cx="10" cy="43" r="3.5" fill="white" opacity="0.3"/>
+          <text x="0" y="65" text-anchor="middle" fill="#888" font-size="10">launch + dust</text>
+        </g>
+
+        <line x1="65" y1="60" x2="82" y2="56" stroke="#666" stroke-width="1.5" marker-end="url(#arrow2)"/>
+        <line x1="135" y1="58" x2="150" y2="60" stroke="#666" stroke-width="1.5" marker-end="url(#arrow2)"/>
+        <line x1="208" y1="58" x2="235" y2="50" stroke="#666" stroke-width="1.5" marker-end="url(#arrow2)"/>
+        <defs><marker id="arrow2" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L6,3 L0,6Z" fill="#666"/></marker></defs>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>Full Anticipation + Effects</h3>
+      <p>Option A's squash &amp; stretch, plus: brief upward "!" anticipation before squatting, wobble/shake lines while charging, dust puffs on launch, speed lines in flight. More juicy but adds particle effects.</p>
+    </div>
+  </div>
+</div>

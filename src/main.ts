@@ -14,7 +14,9 @@ import { runPhysicsSystem } from './systems/physics'
 import { runTurnSystem, startPlayerTurn } from './systems/turns'
 import { spawnCrate } from './entities/crate'
 import { createHudGfx, updateHud } from './render/hud-gfx'
-import { updateEffects } from './render/effects-gfx'
+import { updateEffects, spawnExplosion, spawnDamageNumber, spawnShotgunBlast, spawnGolfSwing } from './render/effects-gfx'
+import { addTrauma } from './render/camera-shake'
+import { createParticlePool, updateParticles, drawParticles } from './render/particles'
 import { initInputListeners, captureInput, DEFAULT_KEYS, getMouseAimAngle } from './systems/input'
 import type { InputFrame } from './core/types'
 import { createLockstepBuffer, addInputFrame, getInputsForTick } from './net/lockstep'
@@ -69,6 +71,11 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
   vp.layers[5].addChild(mapBorder)
 
   const cam = createCamera(loadedMap.widthPx, loadedMap.heightPx, app)
+
+  // Particle system
+  const particlePool = createParticlePool()
+  const particleGfx = new PIXI.Graphics()
+  vp.layers[2].addChild(particleGfx)
 
   // Spawn frogs — spread evenly across x, drop from above the map
   const allSpawns = loadedMap.spawnCandidates
@@ -206,15 +213,39 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
     getInputs: online ? getNetworkInputs : getLocalInputs,
     onStall: () => {},
     render: (_alpha) => {
+      // Drain visual events from simulation
+      for (const ev of world.visualEvents) {
+        switch (ev.t) {
+          case 'explosion':
+            spawnExplosion(vp.layers[2], ev.pos, ev.radius)
+            addTrauma(cam.shake, 0.6)
+            break
+          case 'shotgunBlast':
+            spawnShotgunBlast(vp.layers[2], ev.pos, ev.pellets, particlePool)
+            addTrauma(cam.shake, 0.3)
+            break
+          case 'golfSwing':
+            spawnGolfSwing(vp.layers[2], ev.pos, ev.angle, particlePool)
+            addTrauma(cam.shake, 0.15 * ev.strength)
+            break
+          case 'damage':
+            spawnDamageNumber(vp.layers[5], ev.pos, ev.amount)
+            break
+        }
+      }
+      world.visualEvents.length = 0
+
       syncRender(world, vp, cam)
       updateAnimation(world, lastAimAngle)
-      updateEffects()
+      updateEffects(particlePool)
+      updateParticles(particlePool)
+      drawParticles(particleGfx, particlePool)
       const sw = app.renderer.width / app.renderer.resolution
       const sh = app.renderer.height / app.renderer.resolution
       const ts = world.turnState
       const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId : ts.t === 'Retreat' ? ts.playerId : null
       const activeFrog = activePlayerId ? [...world.frogs.values()].find(f => f.playerId === activePlayerId) : null
-      updateHud(hud, world.frogs, world.turnState, sw, sh, activeFrog?.state.t)
+      updateHud(hud, world.turnState, sw, sh, activeFrog?.state.t)
     },
   })
 }

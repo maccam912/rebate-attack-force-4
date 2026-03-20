@@ -1,9 +1,8 @@
 import * as PIXI from 'pixi.js'
-import type { Frog, TurnState } from '../core/types'
+import type { TurnState } from '../core/types'
 
 export type HudGfx = {
   root: PIXI.Container
-  healthBars: Map<string, PIXI.Container>
   timerText: PIXI.Text
   weaponBadge: PIXI.Text
   retreatBanner: PIXI.Text
@@ -45,12 +44,11 @@ export function createHudGfx(parent: PIXI.Container): HudGfx {
   controlsPanel.addChild(ctrlBg, controlsText)
   root.addChild(controlsPanel)
 
-  return { root, healthBars: new Map(), timerText, weaponBadge, retreatBanner, controlsPanel, controlsText }
+  return { root, timerText, weaponBadge, retreatBanner, controlsPanel, controlsText }
 }
 
 export function updateHud(
   hud: HudGfx,
-  frogs: Map<string, Frog>,
   turnState: TurnState,
   screenW: number,
   screenH: number,
@@ -88,22 +86,6 @@ export function updateHud(
   hud.retreatBanner.visible = turnState.t === 'Retreat'
   hud.retreatBanner.x = screenW / 2
   hud.retreatBanner.y = screenH / 2 - 60
-
-  // Health bars (one per player, top row)
-  const frogArr = [...frogs.values()]
-  frogArr.forEach((frog, i) => {
-    let bar = hud.healthBars.get(frog.id)
-    if (!bar) {
-      bar = createHealthBar(frog.color)
-      hud.root.addChild(bar)
-      hud.healthBars.set(frog.id, bar)
-    }
-    const barW = Math.min(120, (screenW - 20) / frogArr.length - 10)
-    bar.x = 10 + i * (barW + 8)
-    bar.y = 10
-    updateHealthBar(bar, frog.hp, barW,
-      turnState.t === 'PlayerTurn' && frog.playerId === turnState.playerId)
-  })
 
   // Controls panel
   updateControls(hud, turnState, activeFrogState ?? '', screenW, screenH)
@@ -184,27 +166,4 @@ function updateControls(
   // Bottom-centre of screen
   hud.controlsPanel.x = (screenW - tw) / 2
   hud.controlsPanel.y = screenH - th - 16
-}
-
-function createHealthBar(color: number): PIXI.Container {
-  void color
-  const c = new PIXI.Container()
-  const bg = new PIXI.Graphics()
-  bg.rect(0, 0, 120, 14).fill(0x333333)
-  const fill = new PIXI.Graphics()
-  fill.label = 'fill'
-  const label = new PIXI.Text({ text: '100', style: { fontSize: 10, fill: 0xffffff } })
-  label.label = 'label'
-  c.addChild(bg, fill, label)
-  return c
-}
-
-function updateHealthBar(bar: PIXI.Container, hp: number, barW: number, active: boolean): void {
-  const fill = bar.getChildByLabel('fill') as PIXI.Graphics
-  fill.clear()
-  const pct = Math.max(0, hp / 100)
-  const col = pct > 0.5 ? 0x2ecc71 : pct > 0.25 ? 0xf39c12 : 0xe74c3c
-  fill.rect(0, 0, barW * pct, 14).fill(col)
-  ;(bar.getChildByLabel('label') as PIXI.Text).text = String(Math.max(0, Math.round(hp)))
-  bar.alpha = active ? 1.0 : 0.7
 }

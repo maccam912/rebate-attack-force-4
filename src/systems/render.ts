@@ -129,12 +129,25 @@ export function syncRender(world: World, vp: Viewport, cam: Camera): void {
       const ph = frog.state.phase
       if (ph.t === 'Attached') {
         track.push(ph.anchorPos)
-        const dist = Math.hypot(ph.anchorPos.x - frogPos.x, ph.anchorPos.y - frogPos.y)
-        const slack = Math.max(0, ph.restLength - dist)
+        // Build chain: anchorPos → wrapPoints[0] → ... → wrapPoints[n-1]
+        const chain: {x:number,y:number}[] = [ph.anchorPos, ...ph.wrapPoints]
+        const effectiveAnchor = chain[chain.length - 1]
+        // Compute sag for the free-swinging segment based on remaining slack
+        let chainLen = 0
+        for (let i = 0; i < chain.length - 1; i++) {
+          chainLen += Math.hypot(chain[i+1].x - chain[i].x, chain[i+1].y - chain[i].y)
+        }
+        const freeDist = Math.hypot(effectiveAnchor.x - frogPos.x, effectiveAnchor.y - frogPos.y)
+        const slack = Math.max(0, ph.restLength - chainLen - freeDist)
         const sag = Math.min(slack * 0.3, 30)
-        makeCurvedTongue(tongueContainer, frogPos, ph.anchorPos, sag)
+        // Free-swinging segment with sag
+        makeCurvedTongue(tongueContainer, frogPos, effectiveAnchor, sag)
+        // Wrapped segments hug the terrain — no sag
+        for (let i = chain.length - 1; i > 0; i--) {
+          makeCurvedTongue(tongueContainer, chain[i], chain[i - 1], 0)
+        }
         const gfx = getFrogGfx(id)
-        if (gfx) gfx.tongueRetractFrom = { ...ph.anchorPos }
+        if (gfx) gfx.tongueRetractFrom = { ...effectiveAnchor }
       } else if (ph.t === 'Travelling') {
         makeCurvedTongue(tongueContainer, frogPos, ph.tipPos, 3)
         const gfx = getFrogGfx(id)

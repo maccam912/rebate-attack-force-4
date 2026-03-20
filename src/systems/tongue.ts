@@ -7,6 +7,8 @@ import { FROG_RADIUS } from '../entities/frog'
 const BUNGEE_SPRING = 0.08
 const ELONGATE_RATE = 3
 const SWING_IMPULSE = 12
+const WRAP_EPSILON = 3   // px — ignore terrain hits within this distance of the target anchor
+const MAX_WRAP_POINTS = 10
 
 /** Returns new tip position, or null if max length exceeded. tipPos is relative to frog mouth (origin). */
 export function advanceTongueTip(
@@ -22,7 +24,9 @@ export function advanceTongueTip(
   return { x: nx, y: ny }
 }
 
-/** Returns updated wrap points array (immutable-style — returns new array). */
+/** Returns updated wrap points array (immutable-style — returns new array).
+ *  Unwraps when the frog has clear line-of-sight to the point before the outermost
+ *  wrap point; wraps when the straight line to the current effective anchor is blocked. */
 export function computeWrapPoints(
   frogPos: Vec2,
   anchorPos: Vec2,
@@ -32,21 +36,36 @@ export function computeWrapPoints(
   const pts = [...existing]
   const topAnchor = pts.length > 0 ? pts[pts.length - 1] : anchorPos
 
-  if (pts.length >= 2) {
-    const secondTop = pts[pts.length - 2]
-    if (!castRay(frogPos, secondTop)) {
+  // Unwrap: if frog has clear LOS to the point before the outermost wrap point, pop it
+  if (pts.length > 0) {
+    const beforeTop = pts.length >= 2 ? pts[pts.length - 2] : anchorPos
+    if (!castRay(frogPos, beforeTop)) {
       pts.pop()
       return pts
     }
   }
 
-  const hit = castRay(frogPos, topAnchor)
-  if (hit) pts.push(hit)
+  // Wrap: if the straight line to the current top anchor is blocked, add a wrap point
+  if (pts.length < MAX_WRAP_POINTS) {
+    const hit = castRay(frogPos, topAnchor)
+    if (hit) pts.push(hit)
+  }
   return pts
 }
 
 const jointHandles = new Map<string, RAPIER.ImpulseJoint>()
 const anchorBodies = new Map<string, RAPIER.RigidBody>()
+
+function getEffectiveAnchor(anchorPos: Vec2, wrapPoints: Vec2[]): Vec2 {
+  return wrapPoints.length > 0 ? wrapPoints[wrapPoints.length - 1] : anchorPos
+}
+
+function getChainLength(anchorPos: Vec2, wrapPoints: Vec2[]): number {
+  let len = 0
+  let prev = anchorPos
+  for (const wp of wrapPoints) { len += Math.hypot(wp.x - prev.x, wp.y - prev.y); prev = wp }
+  return len
+}
 
 export function updateTongue(frog: Frog, input: InputFrame, world: World): void {
   if (frog.state.t === 'Dead') return
@@ -105,16 +124,39 @@ export function updateTongue(frog: Frog, input: InputFrame, world: World): void 
 
     const frogBody = world.rapier.getRigidBody(frog.rapierBodyHandle)
     const frogPos = frogBody.translation()
-    const anchor = phase.wrapPoints.length > 0 ? phase.wrapPoints[phase.wrapPoints.length - 1] : phase.anchorPos
+    const anchor = getEffectiveAnchor(phase.anchorPos, phase.wrapPoints)
     const dx = anchor.x - frogPos.x, dy = anchor.y - frogPos.y
     const len = Math.hypot(dx, dy) || 1
     const tx = -dy / len, ty = dx / len
     if (input.left)  frogBody.applyImpulse({ x: -tx * SWING_IMPULSE, y: -ty * SWING_IMPULSE }, true)
     if (input.right) frogBody.applyImpulse({ x:  tx * SWING_IMPULSE, y:  ty * SWING_IMPULSE }, true)
 
-    // Wrap points disabled — self-collision with frog body causes false hits
-    phase.wrapPoints = []
+    // Update wrap points each tick so the tongue hugs terrain instead of cutting through it.
+    // Excluding the frog's own rigid body prevents false self-hit rays.
+    const newWrapPoints = computeWrapPoints(
+      frogPos,
+      phase.anchorPos,
+      phase.wrapPoints,
+      (a, b) => castSegmentExcludeFrog(a, b, frogBody, world),
+    )
+    if (newWrapPoints.length !== phase.wrapPoints.length) {
+      phase.wrapPoints = newWrapPoints
+      refreshJoint(frog, phase, world)
+    }
   }
+}
+
+/** Cast a segment from a to b excluding the frog's rigid body. Returns hit point or null.
+ *  Hits within WRAP_EPSILON of b are ignored to avoid false positives at the target anchor. */
+function castSegmentExcludeFrog(a: Vec2, b: Vec2, frogBody: RAPIER.RigidBody, world: World): Vec2 | null {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const dist = Math.hypot(dx, dy)
+  if (dist < 0.001) return null
+  const dir = { x: dx / dist, y: dy / dist }
+  const ray = new RAPIER.Ray(a, dir)
+  const hit = world.rapier.castRay(ray, dist, true, undefined, undefined, undefined, frogBody)
+  if (!hit || hit.timeOfImpact >= dist - WRAP_EPSILON) return null
+  return { x: a.x + dir.x * hit.timeOfImpact, y: a.y + dir.y * hit.timeOfImpact }
 }
 
 function attachJoint(frog: Frog, anchor: Vec2, restLength: number, world: World): void {
@@ -143,7 +185,10 @@ export function releaseTongue(frog: Frog, world: World): void {
   frog.state = { t: 'Flight', hurt: false }
 }
 
-function refreshJoint(frog: Frog, phase: { anchorPos: Vec2; restLength: number }, world: World): void {
+function refreshJoint(frog: Frog, phase: { anchorPos: Vec2; restLength: number; wrapPoints: Vec2[] }, world: World): void {
+  const effectiveAnchor = getEffectiveAnchor(phase.anchorPos, phase.wrapPoints)
+  const chainLen = getChainLength(phase.anchorPos, phase.wrapPoints)
+  const effectiveRestLength = Math.max(1, phase.restLength - chainLen)
   detachJoint(frog, world)
-  attachJoint(frog, phase.anchorPos, phase.restLength, world)
+  attachJoint(frog, effectiveAnchor, effectiveRestLength, world)
 }

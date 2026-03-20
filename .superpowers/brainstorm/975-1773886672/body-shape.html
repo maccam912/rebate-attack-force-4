@@ -1,0 +1,76 @@
+<h2>Frog Body Shape</h2>
+<p class="subtitle">The current frog is a plain circle. Which body shape feels right for a cute vector frog?</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image" style="display:flex;align-items:center;justify-content:center;padding:20px;background:#1a2740;">
+      <svg width="160" height="140" viewBox="-80 -70 160 140">
+        <!-- A: Rounded blob - pill-shaped body, wider than tall -->
+        <ellipse cx="0" cy="5" rx="28" ry="22" fill="#2ecc71"/>
+        <!-- Lighter belly -->
+        <ellipse cx="0" cy="12" rx="18" ry="12" fill="#55d98d" opacity="0.6"/>
+        <!-- Eyes sitting on top -->
+        <circle cx="-10" cy="-14" r="8" fill="white"/>
+        <circle cx="10" cy="-14" r="8" fill="white"/>
+        <circle cx="-8" cy="-14" r="4" fill="#111"/>
+        <circle cx="12" cy="-14" r="4" fill="#111"/>
+        <!-- Mouth line -->
+        <path d="M-8 8 Q0 14 8 8" stroke="#1a9e54" stroke-width="1.5" fill="none"/>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>Rounded Blob</h3>
+      <p>Wide ellipse body with a lighter belly patch. Eyes sit on top like a real frog. Simple, cute, easy to animate.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image" style="display:flex;align-items:center;justify-content:center;padding:20px;background:#1a2740;">
+      <svg width="160" height="140" viewBox="-80 -70 160 140">
+        <!-- B: Egg/teardrop body - rounder at bottom, narrower head -->
+        <path d="M0,-20 C-24,-20 -30,-5 -28,10 C-26,25 -15,30 0,30 C15,30 26,25 28,10 C30,-5 24,-20 0,-20Z" fill="#2ecc71"/>
+        <!-- Belly -->
+        <ellipse cx="0" cy="14" rx="16" ry="12" fill="#55d98d" opacity="0.6"/>
+        <!-- Bulging eyes on stalks -->
+        <ellipse cx="-14" cy="-22" rx="9" ry="8" fill="white" stroke="#2ecc71" stroke-width="2"/>
+        <ellipse cx="14" cy="-22" rx="9" ry="8" fill="white" stroke="#2ecc71" stroke-width="2"/>
+        <circle cx="-12" cy="-22" r="4" fill="#111"/>
+        <circle cx="16" cy="-22" r="4" fill="#111"/>
+        <!-- Wide smile -->
+        <path d="M-10 8 Q0 16 10 8" stroke="#1a9e54" stroke-width="1.5" fill="none"/>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>Egg Body + Bulge Eyes</h3>
+      <p>Pear/egg-shaped body, narrower at head, wider at bottom. Bulging eyes protrude from the top. Classic cartoon frog look.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image" style="display:flex;align-items:center;justify-content:center;padding:20px;background:#1a2740;">
+      <svg width="160" height="140" viewBox="-80 -70 160 140">
+        <!-- C: Chibi/compact - big head, tiny body -->
+        <ellipse cx="0" cy="2" rx="26" ry="24" fill="#2ecc71"/>
+        <!-- Belly blob -->
+        <ellipse cx="0" cy="10" rx="16" ry="14" fill="#55d98d" opacity="0.5"/>
+        <!-- BIG eyes -->
+        <circle cx="-11" cy="-8" r="10" fill="white"/>
+        <circle cx="11" cy="-8" r="10" fill="white"/>
+        <circle cx="-9" cy="-8" r="5.5" fill="#111"/>
+        <circle cx="13" cy="-8" r="5.5" fill="#111"/>
+        <!-- Highlight dots -->
+        <circle cx="-11" cy="-11" r="2.5" fill="white" opacity="0.8"/>
+        <circle cx="11" cy="-11" r="2.5" fill="white" opacity="0.8"/>
+        <!-- Tiny smile -->
+        <path d="M-5 6 Q0 10 5 6" stroke="#1a9e54" stroke-width="1.5" fill="none"/>
+        <!-- Blush cheeks -->
+        <ellipse cx="-18" cy="2" rx="5" ry="3" fill="#ff9999" opacity="0.3"/>
+        <ellipse cx="18" cy="2" rx="5" ry="3" fill="#ff9999" opacity="0.3"/>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>Chibi / Big-Eyed</h3>
+      <p>Nearly round but with oversized expressive eyes, highlight dots for shininess, subtle blush cheeks. Maximum cute factor. Closest to current circle shape.</p>
+    </div>
+  </div>
+</div>
