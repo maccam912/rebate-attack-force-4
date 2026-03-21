@@ -11,7 +11,7 @@ const JUMP_CHARGE_TICKS = 60        // ticks of squat before launching
 
 export function runMovementSystem(world: World, inputs: Map<string, InputFrame>): void {
   const ts = world.turnState
-  if (ts.t !== 'PlayerTurn') {
+  if (ts.t !== 'PlayerTurn' && ts.t !== 'Retreat') {
     // Cancel any pending jump charge if turn ended
     for (const frog of world.frogs.values()) {
       if (frog.state.t === 'ChargingJump') frog.state = { t: 'Idle' }
