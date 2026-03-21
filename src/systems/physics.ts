@@ -23,7 +23,7 @@ export function runPhysicsSystem(world: World, _inputs: Map<string, InputFrame>)
   // Impact damage still applies to everyone during ResolvingPhysics/DeathQueue
   // (no snap running → all clients agree on physics).
   const ts = world.turnState
-  const skipPlayerId = (ts.t === 'PlayerTurn' || ts.t === 'Retreat') ? ts.playerId : null
+  const skipPlayerId = (ts.t === 'PlayerTurn' || ts.t === 'Retreat') ? ts.teamId : null
 
   const velSnapshots = new Map<string, { vx: number; vy: number }>()
   for (const frog of world.frogs.values()) {
@@ -52,7 +52,7 @@ export function runPhysicsSystem(world: World, _inputs: Map<string, InputFrame>)
     frog.hp -= damage
     world.visualEvents.push({ t: 'damage', pos: body.translation() as Vec2, amount: damage })
 
-    if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && frog.playerId === ts.playerId) {
+    if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && frog.playerId === ts.teamId) {
       world.activeFrogDamaged = true
     }
 

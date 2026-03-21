@@ -23,8 +23,8 @@ export function updateAnimation(world: World, activeAimAngle?: number): void {
   }
 
   const activePlayerId =
-    world.turnState.t === 'PlayerTurn' ? world.turnState.playerId
-    : world.turnState.t === 'Retreat'  ? world.turnState.playerId
+    world.turnState.t === 'PlayerTurn' ? world.turnState.teamId
+    : world.turnState.t === 'Retreat'  ? world.turnState.teamId
     : null
 
   for (const [id, frog] of world.frogs) {
