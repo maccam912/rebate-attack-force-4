@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat'
 import type { World } from '../core/world'
 import type { InputFrame } from '../core/types'
+import { activeFrogForTeam } from '../core/team'
 import { FROG_RADIUS } from '../entities/frog'
 
 const WALK_SPEED = 200   // px/s horizontal
@@ -17,13 +18,15 @@ export function runMovementSystem(world: World, inputs: Map<string, InputFrame>)
     }
     return
   }
-  const activeFrog = [...world.frogs.values()].find(f => f.playerId === ts.playerId)
+  const team = world.teams.get(ts.teamId)
+  if (!team) return
+  const activeFrog = activeFrogForTeam(team, world.frogs)
   if (!activeFrog || activeFrog.state.t === 'Dead') return
 
   // Swing impulse handled by tongue.ts — skip velocity override when grappling
   if (activeFrog.state.t === 'Tongue') return
 
-  const input = inputs.get(ts.playerId)
+  const input = inputs.get(team.connectionId ?? '')
   if (!input) return
 
   const body = world.rapier.getRigidBody(activeFrog.rapierBodyHandle)
