@@ -108,7 +108,7 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
         const dist = deterministicHypot(op.x - pos.x, op.y - pos.y)
         if (dist < 40) {
           otherBody.applyImpulse(
-            { x: dir.x * BLAST_FORCE * 6 * strength, y: dir.y * BLAST_FORCE * 6 * strength },
+            { x: dir.x * BLAST_FORCE * 3 * strength, y: dir.y * BLAST_FORCE * 3 * strength },
             true,
           )
           const damage = 15 * strength

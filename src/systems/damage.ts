@@ -3,7 +3,7 @@ import type { World } from '../core/world'
 import { transitionPawn } from '../entities/frog'
 import { deterministicHypot } from '../core/math'
 
-export const BLAST_FORCE = 8
+export const BLAST_FORCE = 600
 export const MAX_DAMAGE = 50
 
 export function explodeAt(
