@@ -33,6 +33,20 @@ export function markPlayerDisconnected(buf: LockstepBuffer, playerId: string): v
   buf.disconnected.add(playerId)
 }
 
+export function markPlayerReconnected(buf: LockstepBuffer, playerId: string): void {
+  buf.disconnected.delete(playerId)
+}
+
+/** Swap a connection ID in playerOrder (used for reconnection: old connection → new connection). */
+export function swapConnectionId(buf: LockstepBuffer, oldId: string, newId: string): void {
+  const idx = buf.playerOrder.indexOf(oldId)
+  if (idx !== -1) buf.playerOrder[idx] = newId
+  if (buf.disconnected.has(oldId)) {
+    buf.disconnected.delete(oldId)
+    // Don't add newId to disconnected — they just reconnected
+  }
+}
+
 export function pruneOldTicks(buf: LockstepBuffer, beforeTick: number): void {
   for (const tick of buf.buffer.keys()) {
     if (tick < beforeTick) buf.buffer.delete(tick)
