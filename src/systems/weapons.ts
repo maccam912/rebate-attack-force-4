@@ -8,6 +8,7 @@ import { transitionPawn, FROG_RADIUS } from '../entities/frog'
 import { MAX_GOLF_CHARGE_TICKS } from '../core/loop'
 import { deterministicSin, deterministicCos, deterministicHypot } from '../core/math'
 import { explodeAt, BLAST_FORCE, MAX_DAMAGE } from './damage'
+import { activeFrogForTeam } from '../core/team'
 const LAUNCH_SPEED = 600
 const SHOTGUN_PELLETS = 5
 const SHOTGUN_SPREAD = 0.15  // radians
@@ -39,10 +40,12 @@ export function runWeaponsSystem(world: World, inputs: Map<string, InputFrame>):
     return
   }
 
-  const activeFrog = [...world.frogs.values()].find(f => f.playerId === ts.playerId)
+  const team = world.teams.get(ts.teamId)
+  if (!team) { tickFusesInWorld(world); return }
+  const activeFrog = activeFrogForTeam(team, world.frogs)
   if (!activeFrog || activeFrog.state.t === 'Dead') { tickFusesInWorld(world); return }
 
-  const input = inputs.get(ts.playerId)
+  const input = inputs.get(team.connectionId ?? '')
   if (!input) { tickFusesInWorld(world); return }
 
   const phase = ts.phase
@@ -115,9 +118,8 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
           other.hp -= damage
           world.visualEvents.push({ t: 'damage', pos: { x: op.x, y: op.y }, amount: damage })
 
-          // Check if this is the active turn player taking damage
           const ts = world.turnState
-          if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && other.playerId === ts.playerId) {
+          if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && other.playerId === ts.teamId) {
             world.activeFrogDamaged = true
           }
 

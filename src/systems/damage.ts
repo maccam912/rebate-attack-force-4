@@ -25,9 +25,9 @@ export function explodeAt(
     body.applyImpulse({ x: (dx / len) * force, y: (dy / len) * force }, true)
     world.visualEvents.push({ t: 'damage', pos: { x: fp.x, y: fp.y }, amount: maxDamage * t })
 
-    // Check if this is the active turn player taking damage
+    // Check if this is the active turn team's frog taking damage
     const ts = world.turnState
-    if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && frog.playerId === ts.playerId) {
+    if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && frog.playerId === ts.teamId) {
       world.activeFrogDamaged = true
     }
 

@@ -72,7 +72,7 @@ describe('explodeAt', () => {
     const frog: Frog = { id: 'f1', playerId: 'p1', hp: 100, state: { t: 'Idle' }, weapon: null, rapierBodyHandle: 0, color: 0 }
     const positions = new Map([['f1', { x: 0, y: 0 }]])
     const world = stubWorld([frog], positions)
-    world.turnState = { t: 'PlayerTurn', playerId: 'p1', ticksRemaining: 100, phase: { t: 'Moving' } }
+    world.turnState = { t: 'PlayerTurn', teamId: 'p1', ticksRemaining: 100, phase: { t: 'Moving' } }
     explodeAt({ x: 0, y: 0 }, 150, 30, world)
     expect(world.activeFrogDamaged).toBe(true)
   })
