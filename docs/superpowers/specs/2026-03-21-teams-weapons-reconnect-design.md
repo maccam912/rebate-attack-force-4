@@ -130,7 +130,40 @@ On receiving `playerDisconnected`:
 3. **If 1 disconnected team**: auto-assign. Server broadcasts `{ type: 'playerReconnected', peerId, teamId }`.
 4. **If multiple disconnected teams**: server sends `{ type: 'chooseTeam', teams: [...disconnectedTeamIds] }`. Client shows selection UI. Player sends `{ type: 'claimTeam', teamId }`. Server validates (team must still be disconnected) and broadcasts reconnection.
 5. All clients update: `team.connectionId = newPeerId`, `team.connected = true`, remove from lockstep disconnected set.
-6. Reconnected player receives a full state sync (`stateSync` message with current world state).
+6. Reconnected player receives a **full state sync** containing:
+   - `tick`: current world tick
+   - `teamOrder`: the team turn order
+   - `teams`: full team state (id, frogIds, nextFrogIndex, weapon, connected, playerId)
+   - `frogs`: all frog state (id, playerId, hp, state, weapon, position, velocity)
+   - `crates`: all crate state
+   - `projectiles`: active projectiles
+   - `dynamites`: active dynamites
+   - `turnState`: current turn state
+   - `prngState`: current PRNG seed/state for deterministic resumption
+   - The reconnecting client rebuilds its local world from this snapshot rather than replaying history.
+
+### Mid-turn disconnect
+
+If the active team disconnects **during** their turn (mid `PlayerTurn` or `Retreat`):
+1. The turn immediately transitions to `ResolvingPhysics` (same as if the frog took damage mid-turn).
+2. Any active tongue is released, any pending weapon charge is cancelled.
+3. Physics resolves normally, then `advanceTurn` moves to the next connected team.
+4. This is detected by the heartbeat timeout or `onClose` — whichever fires first.
+
+### Lockstep buffer mapping
+
+The lockstep buffer continues to index by **connection ID** (since that's what arrives over the network). A mapping layer translates:
+- **Inbound**: `connectionId → teamId` using `teamAssignments` on the server or `team.connectionId` on clients.
+- **Outbound**: the active team's `connectionId` is the one whose inputs are applied.
+- **On reconnect**: the new connection ID is registered in the mapping. The lockstep buffer's `disconnected` set removes the team, and the new connection ID starts providing inputs for that team's slot.
+- The `LockstepBuffer.playerOrder` is replaced with `teamOrder`, and each team's expected input comes from `team.connectionId`.
+
+### No disconnected teams available
+
+If a player connects to an in-game room and zero teams are disconnected:
+- The server sends `{ t: 'rejectedFull' }` — the room is full with no available teams.
+- The client shows a message: "Game in progress — no teams available to rejoin."
+- The player is disconnected from the room.
 
 ### Server-side state
 
@@ -173,7 +206,31 @@ Accepts `frogsPerTeam: number`. For each player in `playerOrder`:
 | `src/render/frog-gfx.ts` | Team color for all frogs in a team |
 | `src/systems/input.ts` | Map inputs to active frog via team lookup |
 
-## 8. Key Invariants
+## 8. Network Message Types
+
+All new messages use the existing `t:`-discriminated pattern:
+
+```typescript
+// Client → Server
+| { t: 'heartbeat' }
+| { t: 'claimTeam', teamId: string }
+
+// Server → Client
+| { t: 'playerDisconnected', peerId: string, teamId: string }
+| { t: 'playerReconnected', peerId: string, teamId: string }
+| { t: 'chooseTeam', teams: string[] }
+| { t: 'rejectedFull' }
+
+// Updated existing
+| { t: 'start', seed: number, map: string, playerOrder: string[], frogsPerTeam: number }
+| { t: 'fullSync', tick: number, teamOrder: string[], teams: Team[], frogs: Frog[], crates: Crate[], projectiles: Projectile[], dynamites: Dynamite[], turnState: TurnState, prngState: number }
+```
+
+## 9. Semantic Change: `frog.playerId`
+
+**Important migration note**: `frog.playerId` changes meaning from "WebSocket connection ID" to "team ID" (`team.id`). Any existing code that compares `frog.playerId` against a connection/peer ID must be updated to go through the team lookup instead: `team.connectionId` is the live connection, `team.id` is what frogs reference.
+
+## 10. Key Invariants
 
 - A team always has exactly `frogsPerTeam` frogs (some may be dead).
 - Only one frog per team is active at a time; it's determined by `nextFrogIndex` skipping dead frogs.
