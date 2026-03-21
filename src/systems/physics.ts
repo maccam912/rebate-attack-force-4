@@ -16,10 +16,19 @@ export function computeImpactDamage(deltaV: number): number {
 }
 
 export function runPhysicsSystem(world: World, _inputs: Map<string, InputFrame>): void {
-  // Snapshot velocity and state for impact damage detection
+  // Snapshot velocity and state for impact damage detection.
+  // Skip the active turn player's frog during PlayerTurn/Retreat — their position
+  // is authoritative-snapped on non-active clients, so Rapier produces different
+  // collision responses across clients, causing desync at the IMPACT_THRESHOLD edge.
+  // Impact damage still applies to everyone during ResolvingPhysics/DeathQueue
+  // (no snap running → all clients agree on physics).
+  const ts = world.turnState
+  const skipPlayerId = (ts.t === 'PlayerTurn' || ts.t === 'Retreat') ? ts.playerId : null
+
   const velSnapshots = new Map<string, { vx: number; vy: number }>()
   for (const frog of world.frogs.values()) {
     if (frog.state.t === 'Dead') continue
+    if (frog.playerId === skipPlayerId) continue
     const inFlight = frog.state.t === 'Flight' || frog.state.t === 'Jump'
     if (!inFlight) continue
     const body = world.rapier.getRigidBody(frog.rapierBodyHandle)
@@ -43,7 +52,6 @@ export function runPhysicsSystem(world: World, _inputs: Map<string, InputFrame>)
     frog.hp -= damage
     world.visualEvents.push({ t: 'damage', pos: body.translation() as Vec2, amount: damage })
 
-    const ts = world.turnState
     if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && frog.playerId === ts.playerId) {
       world.activeFrogDamaged = true
     }
