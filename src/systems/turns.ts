@@ -1,5 +1,7 @@
 import type { TurnState, Frog, WeaponType, InputFrame } from '../core/types'
 import type { World } from '../core/world'
+import type { Team } from '../core/team'
+import { activeFrogForTeam, advanceTeamFrogIndex, livingFrogCount } from '../core/team'
 import { TURN_TICKS, RETREAT_TICKS, MAX_RESOLVE_TICKS } from '../core/loop'
 import { releaseTongue } from './tongue'
 import { explodeAt } from './damage'
@@ -8,73 +10,107 @@ const DEATH_SETTLE_TICKS = 120
 const DEATH_EXPLOSION_RADIUS = 80
 const DEATH_EXPLOSION_DAMAGE = 35
 
-/** Helper: find a frog by its owning player ID (frogs map is keyed by frog.id, not playerId). */
-function frogForPlayer(frogs: Map<string, Frog>, playerId: string): Frog | undefined {
-  for (const f of frogs.values()) {
-    if (f.playerId === playerId) return f
-  }
-  return undefined
+export function startTeamTurn(teamId: string): TurnState {
+  return { t: 'PlayerTurn', teamId, ticksRemaining: TURN_TICKS, phase: { t: 'Moving' } }
 }
 
-export function startPlayerTurn(playerId: string): TurnState {
-  return { t: 'PlayerTurn', playerId, ticksRemaining: TURN_TICKS, phase: { t: 'Moving' } }
+/** Start a team's turn, equipping team weapon if present. */
+function beginTeamTurn(teamId: string, teams: Map<string, Team>, frogs: Map<string, Frog>): TurnState {
+  const team = teams.get(teamId)
+  if (!team) return startTeamTurn(teamId)
+
+  const activeFrog = activeFrogForTeam(team, frogs)
+  if (!activeFrog) return startTeamTurn(teamId)
+
+  if (team.weapon) {
+    activeFrog.weapon = team.weapon
+    return {
+      t: 'PlayerTurn', teamId, ticksRemaining: TURN_TICKS,
+      phase: { t: 'WeaponSelected', weapon: team.weapon, chargeFrames: 0 },
+    }
+  }
+
+  activeFrog.weapon = null
+  return startTeamTurn(teamId)
 }
 
 export function tickTurns(
   ts: TurnState,
-  playerOrder: string[],
+  teamOrder: string[],
   frogs: Map<string, Frog>,
+  teams: Map<string, Team>,
 ): TurnState {
   if (ts.t === 'WaitingForInputs' || ts.t === 'GameOver') return ts
 
   if (ts.t === 'PlayerTurn') {
     const next = { ...ts, ticksRemaining: ts.ticksRemaining - 1 }
     if (next.ticksRemaining <= 0) {
-      return { t: 'Retreat', playerId: ts.playerId, ticksRemaining: RETREAT_TICKS }
+      return { t: 'Retreat', teamId: ts.teamId, ticksRemaining: RETREAT_TICKS }
     }
     return next
   }
 
   if (ts.t === 'Retreat') {
     const next = { ...ts, ticksRemaining: ts.ticksRemaining - 1 }
-    if (next.ticksRemaining <= 0) return { t: 'ResolvingPhysics', playerId: ts.playerId, ticksRemaining: MAX_RESOLVE_TICKS }
+    if (next.ticksRemaining <= 0) return { t: 'ResolvingPhysics', teamId: ts.teamId, ticksRemaining: MAX_RESOLVE_TICKS }
     return next
   }
 
   if (ts.t === 'ResolvingPhysics') {
     const next = { ...ts, ticksRemaining: ts.ticksRemaining - 1 }
     if (next.ticksRemaining > 0) return next
-    return advanceTurn(playerOrder, frogs, ts.playerId)
+    // Advance frog round-robin for the team whose turn just ended
+    const currentTeam = teams.get(ts.teamId)
+    if (currentTeam) advanceTeamFrogIndex(currentTeam, frogs)
+    return advanceTurn(teamOrder, frogs, teams, ts.teamId)
   }
 
   return ts
 }
 
 export function advanceTurn(
-  playerOrder: string[],
+  teamOrder: string[],
   frogs: Map<string, Frog>,
-  currentPlayerId: string,
+  teams: Map<string, Team>,
+  currentTeamId: string,
 ): TurnState {
-  const living = playerOrder.filter(id => {
-    const frog = frogForPlayer(frogs, id)
-    return frog && frog.state.t !== 'Dead'
+  // Count teams with living frogs
+  const livingTeams = teamOrder.filter(tid => {
+    const team = teams.get(tid)
+    return team && livingFrogCount(team, frogs) > 0
   })
-  if (living.length <= 1) {
-    return { t: 'GameOver', winner: living[0] ?? 'nobody' }
+  if (livingTeams.length <= 1) {
+    return { t: 'GameOver', winner: livingTeams[0] ?? 'nobody' }
   }
-  const idx = playerOrder.indexOf(currentPlayerId)
-  for (let i = 1; i <= playerOrder.length; i++) {
-    const candidate = playerOrder[(idx + i) % playerOrder.length]
-    const frog = frogForPlayer(frogs, candidate)
-    if (frog && frog.state.t !== 'Dead') {
-      return startPlayerTurn(candidate)
-    }
+
+  // Find next connected team with living frogs
+  const idx = teamOrder.indexOf(currentTeamId)
+  for (let i = 1; i <= teamOrder.length; i++) {
+    const candidateId = teamOrder[(idx + i) % teamOrder.length]
+    const team = teams.get(candidateId)
+    if (!team) continue
+    if (livingFrogCount(team, frogs) === 0) continue
+    if (!team.connected) continue
+    return beginTeamTurn(candidateId, teams, frogs)
   }
-  return { t: 'GameOver', winner: living[0] }
+
+  // All other living teams are disconnected — still give them a turn.
+  // runTurnSystem will immediately skip disconnected teams.
+  for (let i = 1; i <= teamOrder.length; i++) {
+    const candidateId = teamOrder[(idx + i) % teamOrder.length]
+    const team = teams.get(candidateId)
+    if (!team) continue
+    if (livingFrogCount(team, frogs) === 0) continue
+    return beginTeamTurn(candidateId, teams, frogs)
+  }
+
+  return { t: 'GameOver', winner: livingTeams[0] ?? 'nobody' }
 }
 
-export function applyForfeit(playerId: string, frogs: Map<string, Frog>): void {
-  const frog = frogForPlayer(frogs, playerId)
+export function applyForfeit(teamId: string, frogs: Map<string, Frog>, teams: Map<string, Team>): void {
+  const team = teams.get(teamId)
+  if (!team) return
+  const frog = activeFrogForTeam(team, frogs)
   if (frog) frog.state = { t: 'Dead' }
 }
 
@@ -82,11 +118,13 @@ export function applyTurnInputs(world: World, inputs: Map<string, InputFrame>): 
   const ts = world.turnState
   if (ts.t !== 'PlayerTurn') return
 
-  const input = inputs.get(ts.playerId)
+  const team = world.teams.get(ts.teamId)
+  if (!team) return
+  const input = inputs.get(team.connectionId ?? '')
   if (!input) return
 
   if (input.forfeit) {
-    applyForfeit(ts.playerId, world.frogs)
+    applyForfeit(ts.teamId, world.frogs, world.teams)
     return
   }
 
@@ -98,19 +136,31 @@ export function applyTurnInputs(world: World, inputs: Map<string, InputFrame>): 
   }
 }
 
-export function onCrateCollected(world: World, playerId: string, weapon: WeaponType): void {
+export function onCrateCollected(world: World, teamId: string, weapon: WeaponType): void {
   const ts = world.turnState
   if (ts.t !== 'PlayerTurn') return
-  if (ts.playerId !== playerId) return
+  if (ts.teamId !== teamId) return
   if (ts.phase.t !== 'Moving' && ts.phase.t !== 'WeaponSelected') return
+
+  const team = world.teams.get(teamId)
+  if (!team) return
+
+  // Store on team
+  team.weapon = weapon
+
   ts.phase = { t: 'WeaponSelected', weapon, chargeFrames: 0 }
-  const frog = frogForPlayer(world.frogs, playerId)
+  const frog = activeFrogForTeam(team, world.frogs)
   if (frog) frog.weapon = weapon
 }
 
 export function onWeaponFired(world: World, resolveAtTick: number | null): void {
   const ts = world.turnState
   if (ts.t !== 'PlayerTurn' || ts.phase.t !== 'WeaponSelected') return
+
+  // Consume weapon from team
+  const team = world.teams.get(ts.teamId)
+  if (team) team.weapon = null
+
   ts.phase = { t: 'Fired', resolveAtTick }
 }
 
@@ -125,19 +175,32 @@ export function checkFiredResolution(world: World): void {
   if (ts.t !== 'PlayerTurn' || ts.phase.t !== 'Fired') return
   const resolveAt = ts.phase.resolveAtTick
   if (resolveAt !== null && world.tick >= resolveAt) {
-    world.turnState = { t: 'Retreat', playerId: ts.playerId, ticksRemaining: RETREAT_TICKS }
+    world.turnState = { t: 'Retreat', teamId: ts.teamId, ticksRemaining: RETREAT_TICKS }
   }
 }
 
 export function runTurnSystem(world: World, inputs: Map<string, InputFrame>): void {
+  // Skip disconnected team's turn immediately (per spec: no timer, no input wait)
+  const ts0 = world.turnState
+  if (ts0.t === 'PlayerTurn') {
+    const team = world.teams.get(ts0.teamId)
+    if (team && !team.connected) {
+      world.turnState = advanceTurn(world.teamOrder, world.frogs, world.teams, ts0.teamId)
+      return
+    }
+  }
+
   // Turn interruption: active frog took damage → skip to ResolvingPhysics
   if (world.activeFrogDamaged) {
     world.activeFrogDamaged = false
     const ts = world.turnState
     if (ts.t === 'PlayerTurn' || ts.t === 'Retreat') {
-      const frog = [...world.frogs.values()].find(f => f.playerId === ts.playerId)
-      if (frog) releaseTongue(frog, world)
-      world.turnState = { t: 'ResolvingPhysics', playerId: ts.playerId, ticksRemaining: MAX_RESOLVE_TICKS }
+      const team = world.teams.get(ts.teamId)
+      if (team) {
+        const frog = activeFrogForTeam(team, world.frogs)
+        if (frog) releaseTongue(frog, world)
+      }
+      world.turnState = { t: 'ResolvingPhysics', teamId: ts.teamId, ticksRemaining: MAX_RESOLVE_TICKS }
       return
     }
   }
@@ -153,9 +216,9 @@ export function runTurnSystem(world: World, inputs: Map<string, InputFrame>): vo
 
   const wasRetreat = world.turnState.t === 'Retreat'
   const prevState = world.turnState
-  world.turnState = tickTurns(world.turnState, world.playerOrder, world.frogs)
+  world.turnState = tickTurns(world.turnState, world.teamOrder, world.frogs, world.teams)
 
-  // If retreat just ended, force-release any frog still swinging on their tongue
+  // If retreat just ended, force-release any frog still swinging
   if (wasRetreat && world.turnState.t !== 'Retreat') {
     for (const frog of world.frogs.values()) releaseTongue(frog, world)
   }
@@ -165,7 +228,7 @@ export function runTurnSystem(world: World, inputs: Map<string, InputFrame>): vo
     if (world.deathQueue.length > 0) {
       world.turnState = {
         t: 'DeathQueue',
-        playerId: (prevState as any).playerId,
+        teamId: prevState.teamId,
         settleTicksRemaining: 0,
         currentFrogId: null,
       }
@@ -178,11 +241,9 @@ function tickDeathQueue(world: World): void {
   if (ts.t !== 'DeathQueue') return
 
   if (ts.currentFrogId === null) {
-    // Pop next frog from queue and explode
     const frogId = world.deathQueue.shift()
     if (!frogId) {
-      // Queue empty — advance to next player's turn using the stored playerId
-      world.turnState = advanceTurn(world.playerOrder, world.frogs, ts.playerId)
+      world.turnState = advanceTurn(world.teamOrder, world.frogs, world.teams, ts.teamId)
       return
     }
 
@@ -191,35 +252,29 @@ function tickDeathQueue(world: World): void {
       const body = world.rapier.getRigidBody(frog.rapierBodyHandle)
       const pos = body.translation()
       const explodePos = { x: pos.x, y: pos.y }
-
-      // Remove frog from physics and world
       world.rapier.removeRigidBody(body)
       world.frogs.delete(frogId)
-
-      // Explode at resting position — this may kill more frogs, pushing to deathQueue
       explodeAt(explodePos, DEATH_EXPLOSION_RADIUS, DEATH_EXPLOSION_DAMAGE, world)
       world.visualEvents.push({ t: 'deathExplosion', pos: explodePos, radius: DEATH_EXPLOSION_RADIUS })
     }
 
     world.turnState = {
       t: 'DeathQueue',
-      playerId: ts.playerId,
+      teamId: ts.teamId,
       settleTicksRemaining: DEATH_SETTLE_TICKS,
       currentFrogId: frogId ?? null,
     }
     return
   }
 
-  // Counting down settle time
   ts.settleTicksRemaining--
   if (ts.settleTicksRemaining > 0) return
 
-  // Settle done — clear current frog and immediately try to pop next or advance
   ts.currentFrogId = null
 
   const nextFrogId = world.deathQueue.shift()
   if (!nextFrogId) {
-    world.turnState = advanceTurn(world.playerOrder, world.frogs, ts.playerId)
+    world.turnState = advanceTurn(world.teamOrder, world.frogs, world.teams, ts.teamId)
     return
   }
 
@@ -236,7 +291,7 @@ function tickDeathQueue(world: World): void {
 
   world.turnState = {
     t: 'DeathQueue',
-    playerId: ts.playerId,
+    teamId: ts.teamId,
     settleTicksRemaining: DEATH_SETTLE_TICKS,
     currentFrogId: nextFrogId,
   }
