@@ -2,6 +2,11 @@ import type { TurnState, Frog, WeaponType, InputFrame } from '../core/types'
 import type { World } from '../core/world'
 import { TURN_TICKS, RETREAT_TICKS, MAX_RESOLVE_TICKS } from '../core/loop'
 import { releaseTongue } from './tongue'
+import { explodeAt } from './damage'
+
+const DEATH_SETTLE_TICKS = 120
+const DEATH_EXPLOSION_RADIUS = 80
+const DEATH_EXPLOSION_DAMAGE = 35
 
 /** Helper: find a frog by its owning player ID (frogs map is keyed by frog.id, not playerId). */
 function frogForPlayer(frogs: Map<string, Frog>, playerId: string): Frog | undefined {
@@ -130,7 +135,6 @@ export function runTurnSystem(world: World, inputs: Map<string, InputFrame>): vo
     world.activeFrogDamaged = false
     const ts = world.turnState
     if (ts.t === 'PlayerTurn' || ts.t === 'Retreat') {
-      // Release tongue if mid-swing
       const frog = [...world.frogs.values()].find(f => f.playerId === ts.playerId)
       if (frog) releaseTongue(frog, world)
       world.turnState = { t: 'ResolvingPhysics', playerId: ts.playerId, ticksRemaining: MAX_RESOLVE_TICKS }
@@ -138,14 +142,102 @@ export function runTurnSystem(world: World, inputs: Map<string, InputFrame>): vo
     }
   }
 
+  // DeathQueue processing
+  if (world.turnState.t === 'DeathQueue') {
+    tickDeathQueue(world)
+    return
+  }
+
   applyTurnInputs(world, inputs)
   checkFiredResolution(world)
 
   const wasRetreat = world.turnState.t === 'Retreat'
+  const prevState = world.turnState
   world.turnState = tickTurns(world.turnState, world.playerOrder, world.frogs)
 
   // If retreat just ended, force-release any frog still swinging on their tongue
   if (wasRetreat && world.turnState.t !== 'Retreat') {
     for (const frog of world.frogs.values()) releaseTongue(frog, world)
+  }
+
+  // Intercept: if ResolvingPhysics just ended, check death queue before advancing
+  if (prevState.t === 'ResolvingPhysics' && world.turnState.t !== 'ResolvingPhysics') {
+    if (world.deathQueue.length > 0) {
+      world.turnState = {
+        t: 'DeathQueue',
+        playerId: (prevState as any).playerId,
+        settleTicksRemaining: 0,
+        currentFrogId: null,
+      }
+    }
+  }
+}
+
+function tickDeathQueue(world: World): void {
+  const ts = world.turnState
+  if (ts.t !== 'DeathQueue') return
+
+  if (ts.currentFrogId === null) {
+    // Pop next frog from queue and explode
+    const frogId = world.deathQueue.shift()
+    if (!frogId) {
+      // Queue empty — advance to next player's turn using the stored playerId
+      world.turnState = advanceTurn(world.playerOrder, world.frogs, ts.playerId)
+      return
+    }
+
+    const frog = world.frogs.get(frogId)
+    if (frog) {
+      const body = world.rapier.getRigidBody(frog.rapierBodyHandle)
+      const pos = body.translation()
+      const explodePos = { x: pos.x, y: pos.y }
+
+      // Remove frog from physics and world
+      world.rapier.removeRigidBody(body)
+      world.frogs.delete(frogId)
+
+      // Explode at resting position — this may kill more frogs, pushing to deathQueue
+      explodeAt(explodePos, DEATH_EXPLOSION_RADIUS, DEATH_EXPLOSION_DAMAGE, world)
+      world.visualEvents.push({ t: 'deathExplosion', pos: explodePos, radius: DEATH_EXPLOSION_RADIUS })
+    }
+
+    world.turnState = {
+      t: 'DeathQueue',
+      playerId: ts.playerId,
+      settleTicksRemaining: DEATH_SETTLE_TICKS,
+      currentFrogId: frogId ?? null,
+    }
+    return
+  }
+
+  // Counting down settle time
+  ts.settleTicksRemaining--
+  if (ts.settleTicksRemaining > 0) return
+
+  // Settle done — clear current frog and immediately try to pop next or advance
+  ts.currentFrogId = null
+
+  const nextFrogId = world.deathQueue.shift()
+  if (!nextFrogId) {
+    world.turnState = advanceTurn(world.playerOrder, world.frogs, ts.playerId)
+    return
+  }
+
+  const nextFrog = world.frogs.get(nextFrogId)
+  if (nextFrog) {
+    const body = world.rapier.getRigidBody(nextFrog.rapierBodyHandle)
+    const pos = body.translation()
+    const explodePos = { x: pos.x, y: pos.y }
+    world.rapier.removeRigidBody(body)
+    world.frogs.delete(nextFrogId)
+    explodeAt(explodePos, DEATH_EXPLOSION_RADIUS, DEATH_EXPLOSION_DAMAGE, world)
+    world.visualEvents.push({ t: 'deathExplosion', pos: explodePos, radius: DEATH_EXPLOSION_RADIUS })
+  }
+
+  world.turnState = {
+    t: 'DeathQueue',
+    playerId: ts.playerId,
+    settleTicksRemaining: DEATH_SETTLE_TICKS,
+    currentFrogId: nextFrogId,
   }
 }

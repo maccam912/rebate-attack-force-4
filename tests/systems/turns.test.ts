@@ -129,5 +129,45 @@ describe('turn interruption on damage', () => {
   })
 })
 
+describe('DeathQueue', () => {
+  it('transitions from ResolvingPhysics to DeathQueue when deathQueue is non-empty', () => {
+    const world = stubWorld(['p1', 'p2'], {
+      t: 'ResolvingPhysics', playerId: 'p1', ticksRemaining: 1,
+    })
+    world.deathQueue = ['frog-1']
+    runTurnSystem(world, new Map())
+    expect(world.turnState.t).toBe('DeathQueue')
+    expect((world.turnState as any).playerId).toBe('p1')
+  })
+
+  it('advances to next player turn when ResolvingPhysics ends and deathQueue is empty', () => {
+    const world = stubWorld(['p1', 'p2'], {
+      t: 'ResolvingPhysics', playerId: 'p1', ticksRemaining: 1,
+    })
+    runTurnSystem(world, new Map())
+    expect(world.turnState.t).toBe('PlayerTurn')
+    expect((world.turnState as any).playerId).toBe('p2')
+  })
+
+  it('counts down settleTicksRemaining when processing a death', () => {
+    const world = stubWorld(['p1', 'p2'], {
+      t: 'DeathQueue', playerId: 'p1', settleTicksRemaining: 50, currentFrogId: 'frog-1',
+    })
+    runTurnSystem(world, new Map())
+    expect(world.turnState.t).toBe('DeathQueue')
+    expect((world.turnState as any).settleTicksRemaining).toBe(49)
+  })
+
+  it('triggers GameOver when only one player survives death queue', () => {
+    const world = stubWorld(['p1', 'p2'], {
+      t: 'DeathQueue', playerId: 'p1', settleTicksRemaining: 1, currentFrogId: 'frog-1',
+    })
+    frogFor(world.frogs, 'p2')!.state = { t: 'Dead' }
+    runTurnSystem(world, new Map())
+    expect(world.turnState.t).toBe('GameOver')
+    expect((world.turnState as any).winner).toBe('p1')
+  })
+})
+
 // suppress unused import warning
 void RETREAT_TICKS
