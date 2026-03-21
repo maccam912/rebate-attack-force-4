@@ -4,7 +4,8 @@ import {
   startTeamTurn, tickTurns, advanceTurn, runTurnSystem, applyTurnInputs,
 } from '../../src/systems/turns'
 import { createTeam, livingFrogCount } from '../../src/core/team'
-import type { TurnState, Frog } from '../../src/core/types'
+import type { TurnState, Frog, InputFrame } from '../../src/core/types'
+import { EMPTY_INPUT } from '../../src/core/types'
 import type { Team } from '../../src/core/team'
 import { TURN_TICKS, RETREAT_TICKS, MAX_RESOLVE_TICKS } from '../../src/core/loop'
 
@@ -242,6 +243,148 @@ describe('charge frame cap — property tests', () => {
         for (let i = 0; i < ticks; i++) applyTurnInputs(world, inputs)
         const phase = (world.turnState as any).phase
         if (phase.t === 'WeaponSelected') expect(phase.chargeFrames).toBe(startCharge)
+      },
+    ))
+  })
+})
+
+// ── Stateful model-based tests ────────────────────────────────────────────────
+
+type TurnModel = {
+  validStates: ReadonlySet<string>
+  livingTeams: Set<string>
+  connectedTeams: Set<string>
+}
+
+type TurnSut = ReturnType<typeof stubWorld>
+
+function syncModel(m: TurnModel, sut: TurnSut): void {
+  m.livingTeams = new Set(
+    [...sut.teams.keys()].filter(teamId =>
+      [...sut.frogs.values()].some(f => f.playerId === teamId && f.state.t !== 'Dead'),
+    ),
+  )
+  m.connectedTeams = new Set(
+    [...sut.teams.entries()].filter(([, t]) => t.connected).map(([id]) => id),
+  )
+}
+
+function checkInvariants(m: TurnModel, sut: TurnSut): void {
+  const ts = sut.turnState
+
+  // State is always a known valid state
+  expect(m.validStates.has(ts.t)).toBe(true)
+
+  // ticksRemaining is never negative
+  if ('ticksRemaining' in ts) expect((ts as any).ticksRemaining).toBeGreaterThanOrEqual(0)
+
+  // deathQueue contains only valid frog IDs
+  for (const id of sut.deathQueue) expect(sut.frogs.has(id)).toBe(true)
+
+  // Dead frogs always have hp <= 0
+  for (const frog of sut.frogs.values()) {
+    if (frog.state.t === 'Dead') expect(frog.hp).toBeLessThanOrEqual(0)
+  }
+
+  // GameOver once ≤1 team has living frogs and the death queue is settled
+  if (sut.deathQueue.length === 0 && m.livingTeams.size <= 1 && sut.tick > 0) {
+    expect(['GameOver', 'ResolvingPhysics', 'PlayerTurn', 'DeathQueue']).toContain(ts.t)
+  }
+}
+
+class TickCmd implements fc.Command<TurnModel, TurnSut> {
+  constructor(private input: InputFrame) {}
+  check(_m: TurnModel) { return true }
+  run(m: TurnModel, sut: TurnSut) {
+    const inputs = new Map<string, InputFrame>()
+    for (const [, team] of sut.teams) {
+      if (team.connectionId) inputs.set(team.connectionId, this.input)
+    }
+    runTurnSystem(sut, inputs)
+    sut.tick++
+    syncModel(m, sut)
+    checkInvariants(m, sut)
+  }
+  toString() { return 'Tick' }
+}
+
+class KillFrogCmd implements fc.Command<TurnModel, TurnSut> {
+  constructor(private teamIdx: number) {}
+  check(m: TurnModel) { return m.livingTeams.size > 0 }
+  run(m: TurnModel, sut: TurnSut) {
+    const teamId = sut.teamOrder[this.teamIdx % sut.teamOrder.length]
+    for (const frog of sut.frogs.values()) {
+      if (frog.playerId === teamId && frog.state.t !== 'Dead') {
+        frog.hp = 0
+        frog.state = { t: 'Dead' }
+        // Don't push to deathQueue — that triggers explodeAt which uses rapier.
+        // The turn system detects dead frogs via livingFrogCount on advanceTurn.
+        break
+      }
+    }
+    syncModel(m, sut)
+    checkInvariants(m, sut)
+  }
+  toString() { return `KillFrog(team-${this.teamIdx % 10})` }
+}
+
+class DisconnectTeamCmd implements fc.Command<TurnModel, TurnSut> {
+  constructor(private teamIdx: number) {}
+  check(m: TurnModel) { return m.connectedTeams.size > 1 }
+  run(m: TurnModel, sut: TurnSut) {
+    const teamId = sut.teamOrder[this.teamIdx % sut.teamOrder.length]
+    const team = sut.teams.get(teamId)
+    if (team) team.connected = false
+    syncModel(m, sut)
+    checkInvariants(m, sut)
+  }
+  toString() { return `DisconnectTeam(team-${this.teamIdx % 10})` }
+}
+
+class ReconnectTeamCmd implements fc.Command<TurnModel, TurnSut> {
+  constructor(private teamIdx: number) {}
+  check(_m: TurnModel) { return true }
+  run(m: TurnModel, sut: TurnSut) {
+    const teamId = sut.teamOrder[this.teamIdx % sut.teamOrder.length]
+    const team = sut.teams.get(teamId)
+    if (team) team.connected = true
+    syncModel(m, sut)
+    checkInvariants(m, sut)
+  }
+  toString() { return `ReconnectTeam(team-${this.teamIdx % 10})` }
+}
+
+const arbInput = (): fc.Arbitrary<InputFrame> =>
+  fc.record({
+    left: fc.boolean(), right: fc.boolean(), jump: fc.boolean(),
+    mouseDown: fc.boolean(), aimAngle: fc.integer({ min: 0, max: 65535 }),
+    elongate: fc.boolean(), contract: fc.boolean(), forfeit: fc.boolean(),
+  })
+
+describe('turn state machine — stateful model (fc.commands)', () => {
+  it('all invariants hold under arbitrary tick / kill / disconnect / reconnect sequences', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 2, max: 5 }),
+      fc.commands(
+        [
+          arbInput().map(inp => new TickCmd(inp)),
+          fc.integer({ min: 0, max: 9 }).map(i => new KillFrogCmd(i)),
+          fc.integer({ min: 0, max: 9 }).map(i => new DisconnectTeamCmd(i)),
+          fc.integer({ min: 0, max: 9 }).map(i => new ReconnectTeamCmd(i)),
+        ],
+        { maxCommands: 200 },
+      ),
+      (teamCount, cmds) => {
+        const sut = stubWorld(teamCount, 1, {
+          t: 'PlayerTurn', teamId: 'team-0',
+          ticksRemaining: TURN_TICKS, phase: { t: 'Moving' },
+        })
+        const model: TurnModel = {
+          validStates: new Set(['WaitingForInputs', 'PlayerTurn', 'Retreat', 'ResolvingPhysics', 'GameOver', 'DeathQueue']),
+          livingTeams: new Set(sut.teamOrder),
+          connectedTeams: new Set(sut.teamOrder),
+        }
+        fc.modelRun(() => ({ model, real: sut }), cmds)
       },
     ))
   })

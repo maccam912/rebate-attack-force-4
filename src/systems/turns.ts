@@ -111,7 +111,7 @@ export function applyForfeit(teamId: string, frogs: Map<string, Frog>, teams: Ma
   const team = teams.get(teamId)
   if (!team) return
   const frog = activeFrogForTeam(team, frogs)
-  if (frog) frog.state = { t: 'Dead' }
+  if (frog) { frog.hp = 0; frog.state = { t: 'Dead' } }
 }
 
 export function applyTurnInputs(world: World, inputs: Map<string, InputFrame>): void {
