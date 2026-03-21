@@ -16,6 +16,8 @@ export type World = {
   mapH: number
   lastWeaponFiredTick: number
   visualEvents: VisualEvent[]
+  deathQueue: string[]
+  activeFrogDamaged: boolean
 }
 
 export async function initRapier(): Promise<void> {
@@ -41,5 +43,7 @@ export function createWorld(gravity: number, playerOrder: string[], prng: () => 
     mapH,
     lastWeaponFiredTick: -9999,
     visualEvents: [],
+    deathQueue: [],
+    activeFrogDamaged: false,
   }
 }

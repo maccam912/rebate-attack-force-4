@@ -99,8 +99,9 @@ export type TurnState =
   | { t: 'WaitingForInputs' }
   | { t: 'PlayerTurn'; playerId: string; ticksRemaining: number; phase: TurnPhase }
   | { t: 'Retreat'; playerId: string; ticksRemaining: number }
-  | { t: 'ResolvingPhysics'; ticksRemaining: number }
+  | { t: 'ResolvingPhysics'; playerId: string; ticksRemaining: number }
   | { t: 'GameOver'; winner: string }
+  | { t: 'DeathQueue'; playerId: string; settleTicksRemaining: number; currentFrogId: string | null }
 
 // ── Map ──────────────────────────────────────────────────────────
 export type MapMeta = {
@@ -117,7 +118,7 @@ export type CrateSyncData = { id: string; state: CrateState; x: number; y: numbe
 
 export type Msg =
   | { t: 'welcome'; hostId: string; yourId: string }
-  | { t: 'ready'; name: string }
+  | { t: 'ready'; peerId: string; name: string }
   | { t: 'start'; seed: number; map: string; playerOrder: string[] }
   | { t: 'input'; tick: number; playerId: string; frame: InputFrame }
   | { t: 'restart'; seed: number }
@@ -134,3 +135,4 @@ export type VisualEvent =
   | { t: 'shotgunBlast'; pos: Vec2; pellets: { endPos: Vec2 }[] }
   | { t: 'golfSwing'; pos: Vec2; angle: number; strength: number }
   | { t: 'damage'; pos: Vec2; amount: number }
+  | { t: 'deathExplosion'; pos: Vec2; radius: number }
