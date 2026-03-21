@@ -15,10 +15,13 @@ export function showLobby(onGameStart: (seed: number, map: string, playerOrder: 
     </div>
     <div id="lobby-room" style="display:none;text-align:center">
       <div id="room-code-display" style="font-size:1.5rem;letter-spacing:4px;margin:8px 0"></div>
-      <div id="player-list" style="margin:12px 0;min-height:60px"></div>
-      <input id="player-name" placeholder="Your name" style="padding:8px;font-size:1rem">
-      <button id="btn-ready" style="padding:8px 16px;font-size:1rem;cursor:pointer;margin-left:8px">Ready</button>
-      <button id="btn-start" style="padding:8px 16px;font-size:1rem;cursor:pointer;margin-left:8px;display:none">Start Game</button>
+      <div id="player-list" style="margin:12px 0;min-height:60px;text-align:left;display:inline-block"></div>
+      <div style="margin:8px 0">
+        <input id="player-name" placeholder="Your name" style="padding:8px;font-size:1rem">
+        <button id="btn-ready" style="padding:8px 16px;font-size:1rem;cursor:pointer;margin-left:8px">Ready</button>
+      </div>
+      <button id="btn-start" style="padding:8px 16px;font-size:1rem;cursor:pointer;display:none;opacity:0.4" disabled>Start Game</button>
+      <div id="start-hint" style="font-size:0.8rem;color:#888;margin-top:4px;display:none">All players must be ready</div>
     </div>
   `
   document.body.appendChild(div)
@@ -35,6 +38,54 @@ export function showLobby(onGameStart: (seed: number, map: string, playerOrder: 
     if (code.length >= 4) showRoomUI(code)
   }
 
+  function updatePlayerList(): void {
+    if (!roomState) return
+    const listEl = document.getElementById('player-list')!
+    const allIds = [roomState.myId!, ...roomState.peerIds.filter(id => id !== roomState!.myId)]
+
+    let html = ''
+    for (const id of allIds) {
+      const info = roomState.players.get(id)
+      const name = info?.name ?? '???'
+      const ready = info?.ready ?? false
+      const isHost = id === roomState.hostId
+      const isMe = id === roomState.myId
+      const tag = [isHost ? 'host' : '', isMe ? 'you' : ''].filter(Boolean).join(', ')
+      const tagStr = tag ? ` <span style="color:#888">(${tag})</span>` : ''
+      const indicator = ready ? '<span style="color:#4f4">&#10003;</span>' : '<span style="color:#666">&#9679;</span>'
+      html += `<div style="padding:2px 0">${indicator} ${name}${tagStr}</div>`
+    }
+    listEl.innerHTML = html
+
+    // Enable start button only if host AND all connected players are ready AND at least 2 players
+    const isHost = roomState.myId === roomState.hostId
+    const totalPlayers = allIds.length
+    const allReady = totalPlayers >= 2 && allIds.every(id => roomState!.players.get(id)?.ready)
+
+    const btnStart = document.getElementById('btn-start') as HTMLButtonElement
+    const startHint = document.getElementById('start-hint')!
+
+    if (isHost) {
+      btnStart.style.display = ''
+      startHint.style.display = ''
+      if (allReady) {
+        btnStart.disabled = false
+        btnStart.style.opacity = '1'
+        startHint.textContent = `${totalPlayers} players ready`
+        startHint.style.color = '#4f4'
+      } else {
+        btnStart.disabled = true
+        btnStart.style.opacity = '0.4'
+        const readyCount = allIds.filter(id => roomState!.players.get(id)?.ready).length
+        startHint.textContent = `${readyCount}/${totalPlayers} ready${totalPlayers < 2 ? ' (need at least 2 players)' : ''}`
+        startHint.style.color = '#888'
+      }
+    } else {
+      btnStart.style.display = 'none'
+      startHint.style.display = 'none'
+    }
+  }
+
   function showRoomUI(code: string): void {
     document.getElementById('lobby-create-join')!.style.display = 'none'
     document.getElementById('lobby-room')!.style.display = 'block'
@@ -48,27 +99,28 @@ export function showLobby(onGameStart: (seed: number, map: string, playerOrder: 
       }, (_seed) => {
         // restart handled in game
       }, null, () => {
-        // Update player count whenever peers join/leave
-        const count = 1 + (roomState?.peerIds.length ?? 0)
-        document.getElementById('player-list')!.textContent = `${count} player${count === 1 ? '' : 's'} connected`
+        updatePlayerList()
       })
 
       document.getElementById('btn-start')!.onclick = () => {
         if (roomState) {
           const seed = crypto.getRandomValues(new Uint32Array(1))[0]
-          // Build player order: host first, then peers in join order
-          const playerOrder = [roomState.myId!, ...roomState.peerIds]
-          sendStart(roomState, seed, 'dome', playerOrder)
-          // Host doesn't receive its own broadcast — trigger start locally
+          const allIds = [roomState.myId!, ...roomState.peerIds.filter(id => id !== roomState!.myId)]
+          sendStart(roomState, seed, 'dome', allIds)
           div.remove()
-          onGameStart(seed, 'dome', playerOrder, roomState)
+          onGameStart(seed, 'dome', allIds, roomState)
         }
       }
+
       document.getElementById('btn-ready')!.onclick = () => {
         const name = (document.getElementById('player-name') as HTMLInputElement).value.trim() || 'Frog'
         if (roomState) {
           sendReady(roomState, name)
-          document.getElementById('btn-start')!.style.display = roomState.myId === roomState.hostId ? '' : 'none'
+          // Disable ready button after clicking
+          const btn = document.getElementById('btn-ready') as HTMLButtonElement
+          btn.disabled = true
+          btn.textContent = 'Ready!'
+          btn.style.opacity = '0.5'
         }
       }
     })

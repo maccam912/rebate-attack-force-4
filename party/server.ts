@@ -32,6 +32,15 @@ export default class Server implements Party.Server {
       if (sender.id !== this.hostConnectionId) return
     }
 
+    // Stamp sender ID onto ready messages so clients know who readied up
+    if (msg.t === 'ready') {
+      const enriched = JSON.stringify({ ...msg, peerId: sender.id })
+      this.room.broadcast(enriched, [sender.id])
+      // Also echo back to sender so they see themselves in the player list
+      sender.send(enriched)
+      return
+    }
+
     // Relay to all other connections
     this.room.broadcast(message, [sender.id])
   }

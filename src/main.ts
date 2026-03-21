@@ -13,7 +13,7 @@ import { runMovementSystem } from './systems/movement'
 import { runPhysicsSystem } from './systems/physics'
 import { runTurnSystem, startPlayerTurn } from './systems/turns'
 import { spawnCrate } from './entities/crate'
-import { createHudGfx, updateHud, updateDebugPanel } from './render/hud-gfx'
+import { createHudGfx, updateHud, updateDebugPanel, type PlayerInfo } from './render/hud-gfx'
 import { updateEffects, spawnExplosion, spawnDamageNumber, spawnShotgunBlast, spawnGolfSwing } from './render/effects-gfx'
 import { addTrauma } from './render/camera-shake'
 import { createParticlePool, updateParticles, drawParticles } from './render/particles'
@@ -354,9 +354,23 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
       const sw = app.renderer.width / app.renderer.resolution
       const sh = app.renderer.height / app.renderer.resolution
       const ts = world.turnState
-      const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId : ts.t === 'Retreat' ? ts.playerId : null
+      const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId
+        : ts.t === 'Retreat' ? ts.playerId
+        : ts.t === 'DeathQueue' ? ts.playerId
+        : null
       const activeFrog = activePlayerId ? [...world.frogs.values()].find(f => f.playerId === activePlayerId) : null
-      updateHud(hud, world.turnState, sw, sh, activeFrog?.state.t)
+
+      // Build player info for HP bars
+      const playerInfos: PlayerInfo[] = playerOrder.map((pid, idx) => {
+        const frogs = [...world.frogs.values()].filter(f => f.playerId === pid)
+        const totalHp = frogs.reduce((sum, f) => sum + Math.max(0, f.hp), 0)
+        const maxHp = frogs.length * 100
+        const name = roomState?.players.get(pid)?.name ?? `Player ${idx + 1}`
+        const color = frogs.length > 0 ? frogs[0].color : 0xcccccc
+        return { playerId: pid, name, hp: totalHp, maxHp, color, isActive: pid === activePlayerId }
+      })
+
+      updateHud(hud, world.turnState, sw, sh, activeFrog?.state.t, playerInfos)
 
       // Build debug panel content
       const dbgLines: string[] = []

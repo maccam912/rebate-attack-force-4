@@ -39,12 +39,17 @@ export function connectToRoom(
         }
         state.onPeerChange?.()
         break
+      case 'ready':
+        state.players.set(msg.peerId, { name: msg.name, ready: true })
+        state.onPeerChange?.()
+        break
       case 'peerJoined':
         if (!state.peerIds.includes(msg.peerId)) state.peerIds.push(msg.peerId)
         state.onPeerChange?.()
         break
       case 'peerLeft':
         state.peerIds = state.peerIds.filter(id => id !== msg.peerId)
+        state.players.delete(msg.peerId)
         state.onPeerChange?.()
         break
       case 'hostChanged':

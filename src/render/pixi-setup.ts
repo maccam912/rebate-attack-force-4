@@ -41,18 +41,44 @@ export function createCamera(mapW: number, mapH: number, app: PIXI.Application):
   return { x: mapW/2, y: mapH/2, zoom: z, targetX: mapW/2, targetY: mapH/2, targetZoom: z, mapW, mapH, shake: createCameraShake() }
 }
 
-export function updateCamera(cam: Camera, points: {x:number,y:number}[], vp: Viewport): void {
-  if (!points.length) return
-  let tx = 0, ty = 0
-  for (const p of points) { tx += p.x; ty += p.y }
-  tx /= points.length; ty /= points.length
+/** Max distance (px, world-space) from the focus point for a tracked entity to affect framing. */
+const TRACKING_RADIUS = 500
 
-  let spread = 100
-  for (const p of points) spread = Math.max(spread, Math.abs(p.x-tx)*2, Math.abs(p.y-ty)*2)
+export function updateCamera(
+  cam: Camera,
+  points: {x:number,y:number}[],
+  vp: Viewport,
+  focus?: {x:number,y:number},
+): void {
+  if (!points.length) return
   const w = vp.app.renderer.width / vp.app.renderer.resolution
   const h = vp.app.renderer.height / vp.app.renderer.resolution
-  const minZoom = Math.min(w/cam.mapW, h/cam.mapH)
-  cam.targetZoom = Math.max(Math.min(w/(spread*1.3), h/(spread*1.3), 2.0), minZoom)
+
+  // If a focus point is provided (active frog), centre on it and only include
+  // nearby tracked points for spread calculation.
+  const fx = focus?.x ?? points.reduce((s, p) => s + p.x, 0) / points.length
+  const fy = focus?.y ?? points.reduce((s, p) => s + p.y, 0) / points.length
+
+  // Filter to points within TRACKING_RADIUS of focus
+  const nearby = focus
+    ? points.filter(p => Math.abs(p.x - fx) < TRACKING_RADIUS && Math.abs(p.y - fy) < TRACKING_RADIUS)
+    : points
+  // Always include the focus itself
+  const framed = nearby.length ? nearby : [{ x: fx, y: fy }]
+
+  // Compute centroid of framed points, weighted toward focus
+  let tx = fx, ty = fy
+  if (framed.length > 0) {
+    let sx = fx * 2, sy = fy * 2, wt = 2  // double-weight the focus point
+    for (const p of framed) { sx += p.x; sy += p.y; wt++ }
+    tx = sx / wt; ty = sy / wt
+  }
+
+  let spread = 100
+  for (const p of framed) spread = Math.max(spread, Math.abs(p.x - tx) * 2, Math.abs(p.y - ty) * 2)
+
+  const minZoom = Math.min(w / cam.mapW, h / cam.mapH) * 1.5
+  cam.targetZoom = Math.max(Math.min(w / (spread * 1.3), h / (spread * 1.3), 2.0), minZoom)
   cam.targetX = Math.max(0, Math.min(tx, cam.mapW))
   cam.targetY = Math.max(0, Math.min(ty, cam.mapH))
 
@@ -62,6 +88,6 @@ export function updateCamera(cam: Camera, points: {x:number,y:number}[], vp: Vie
   const worldContainer = vp.layers[0].parent!
   worldContainer.scale.set(cam.zoom)
   const shakeOffset = updateShake(cam.shake)
-  worldContainer.x = w/2 - cam.x * cam.zoom + shakeOffset.x
-  worldContainer.y = h/2 - cam.y * cam.zoom + shakeOffset.y
+  worldContainer.x = w / 2 - cam.x * cam.zoom + shakeOffset.x
+  worldContainer.y = h / 2 - cam.y * cam.zoom + shakeOffset.y
 }

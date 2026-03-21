@@ -112,10 +112,19 @@ function makeDynamiteGfx(): PIXI.Container {
 export function syncRender(world: World, vp: Viewport, cam: Camera, particles: ParticlePool): void {
   const track: {x:number,y:number}[] = []
 
+  // Determine active frog position for camera focus
+  const ts = world.turnState
+  const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId
+    : ts.t === 'Retreat' ? ts.playerId
+    : ts.t === 'DeathQueue' ? ts.playerId
+    : null
+  let focusPos: {x:number,y:number} | undefined
+
   for (const [id, frog] of world.frogs) {
     if (frog.state.t === 'Dead') continue
     const pos = world.rapier.getRigidBody(frog.rapierBodyHandle).translation()
     track.push(pos)
+    if (frog.playerId === activePlayerId && !focusPos) focusPos = pos
     let g = gfxMap.get(id)
     if (!g) { g = new PIXI.Container(); vp.layers[4].addChild(g); gfxMap.set(id, g) }
     g.x = pos.x; g.y = pos.y
@@ -270,5 +279,5 @@ export function syncRender(world: World, vp: Viewport, cam: Camera, particles: P
     }
   }
 
-  updateCamera(cam, track, vp)
+  updateCamera(cam, track, vp, focusPos)
 }

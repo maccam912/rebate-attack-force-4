@@ -1,5 +1,5 @@
 import * as PIXI from 'pixi.js'
-import type { Vec2 } from '../core/types'
+import type { Vec2, WeaponType } from '../core/types'
 import { FROG_RADIUS } from '../entities/frog'
 import {
   solveTwoBoneIK, updateFootAnchors, createLegState,
@@ -31,6 +31,8 @@ export type FrogGfx = {
   rEye: PIXI.Graphics
   lLeg: PIXI.Graphics
   rLeg: PIXI.Graphics
+  arm: PIXI.Container
+  armGfx: PIXI.Graphics
   blinkTimer: number
   blinkInterval: number
   prevStateT: string
@@ -57,14 +59,18 @@ export function createFrogGfx(color: number, frogIndex: number): FrogGfx {
   })
   healthLabel.anchor.set(0.5, 1)
   healthLabel.y = -FROG_RADIUS * 1.6
+  const armGfx = new PIXI.Graphics()
+  const arm = new PIXI.Container()
+  arm.addChild(armGfx)
+  arm.visible = false
   const bodyGroup = new PIXI.Container()
-  bodyGroup.addChild(lLeg, rLeg, body, mouth, lEye, rEye)
+  bodyGroup.addChild(lLeg, rLeg, body, arm, mouth, lEye, rEye)
   root.addChild(bodyGroup, healthLabel)
   redrawBody(body, color)
   lEye.x = -FROG_RADIUS * 0.5; lEye.y = -FROG_RADIUS * 0.75
   rEye.x =  FROG_RADIUS * 0.5; rEye.y = -FROG_RADIUS * 0.75
   return {
-    root, body, lEye, rEye, lLeg, rLeg, mouth, healthLabel, bodyGroup,
+    root, body, lEye, rEye, lLeg, rLeg, arm, armGfx, mouth, healthLabel, bodyGroup,
     blinkTimer: 360 + frogIndex * 47,
     blinkInterval: 360 + Math.floor(Math.random() * 240),
     prevStateT: 'Idle',
@@ -88,6 +94,7 @@ export function updateFrogGfx(
   mouseDir: Vec2 | null,
   _tick: number,
   jumpCharge?: number,
+  weapon?: WeaponType | null,
 ): void {
   // Tumble rotation
   if (hurtFlight) {
@@ -187,6 +194,16 @@ export function updateFrogGfx(
     }
   }
 
+  // Weapon arm: visible when active frog has a weapon, aims at mouse
+  if (weapon && mouseDir) {
+    gfx.arm.visible = true
+    const aimAngle = Math.atan2(mouseDir.y, mouseDir.x)
+    gfx.arm.rotation = aimAngle
+    drawWeaponArm(gfx.armGfx, weapon, color)
+  } else {
+    gfx.arm.visible = false
+  }
+
   updateLegs(gfx.lLeg, gfx.rLeg, gfx.legState, rootPos, vel, color, stateT)
 }
 
@@ -250,6 +267,76 @@ function updateLegs(
 
     // Oval pad foot
     g.ellipse(localFootX, localFootY, 5, 3.5).fill(darkenColor(color, 0.35))
+  }
+}
+
+const ARM_LEN = 10
+const WEAPON_LEN: Record<string, number> = {
+  bazooka: 18, grenade: 8, shotgun: 16, dynamite: 8, golfclub: 20,
+}
+const WEAPON_COLORS: Record<string, number> = {
+  bazooka: 0x555555, grenade: 0x444444, shotgun: 0x666666, dynamite: 0xcc3333, golfclub: 0x888888,
+}
+
+function drawWeaponArm(g: PIXI.Graphics, weapon: WeaponType, bodyColor: number): void {
+  g.clear()
+  const armColor = darkenColor(bodyColor, 0.25)
+  const wLen = WEAPON_LEN[weapon] ?? 12
+  const wColor = WEAPON_COLORS[weapon] ?? 0x555555
+
+  // Arm stub (drawn along local +x since container is rotated to aim angle)
+  g.moveTo(0, 0)
+  g.lineTo(ARM_LEN, 0)
+  g.stroke({ width: 4, color: armColor, cap: 'round' })
+
+  // Hand dot
+  g.circle(ARM_LEN, 0, 2.5).fill(armColor)
+
+  // Weapon shape extending from hand
+  switch (weapon) {
+    case 'bazooka': {
+      // Tube
+      g.roundRect(ARM_LEN, -2.5, wLen, 5, 2).fill(wColor)
+      // Red nose cone
+      g.moveTo(ARM_LEN + wLen, -3)
+      g.lineTo(ARM_LEN + wLen + 4, 0)
+      g.lineTo(ARM_LEN + wLen, 3)
+      g.closePath()
+      g.fill(0xcc4422)
+      break
+    }
+    case 'shotgun': {
+      // Barrel
+      g.roundRect(ARM_LEN, -2, wLen, 4, 1).fill(wColor)
+      // Stock
+      g.roundRect(ARM_LEN - 6, -3, 6, 6, 2).fill(0x8B4513)
+      break
+    }
+    case 'grenade': {
+      // Small sphere
+      g.circle(ARM_LEN + 4, 0, 5).fill(0x444444)
+      // Highlight
+      g.circle(ARM_LEN + 2.5, -2, 1.5).fill({ color: 0xffffff, alpha: 0.3 })
+      break
+    }
+    case 'dynamite': {
+      // Red stick
+      g.roundRect(ARM_LEN, -2.5, 10, 5, 1.5).fill(0xcc3333)
+      // Fuse
+      g.moveTo(ARM_LEN + 10, -2)
+      g.quadraticCurveTo(ARM_LEN + 13, -6, ARM_LEN + 15, -4)
+      g.stroke({ width: 1.5, color: 0x8B4513 })
+      break
+    }
+    case 'golfclub': {
+      // Shaft
+      g.moveTo(ARM_LEN, 0)
+      g.lineTo(ARM_LEN + wLen, 0)
+      g.stroke({ width: 2.5, color: 0xaaaaaa })
+      // Club head
+      g.roundRect(ARM_LEN + wLen - 2, -5, 6, 10, 2).fill(0x777777)
+      break
+    }
   }
 }
 

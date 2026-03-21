@@ -17,8 +17,6 @@ export function runMovementSystem(world: World, inputs: Map<string, InputFrame>)
     }
     return
   }
-  if (ts.phase.t === 'Fired') return  // no control after firing
-
   const activeFrog = [...world.frogs.values()].find(f => f.playerId === ts.playerId)
   if (!activeFrog || activeFrog.state.t === 'Dead') return
 
