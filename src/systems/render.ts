@@ -4,6 +4,7 @@ import type { Viewport, Camera } from '../render/pixi-setup'
 import { updateCamera } from '../render/pixi-setup'
 import { getFrogGfx } from './animation'
 import { emit, type ParticlePool } from '../render/particles'
+import { activeFrogForTeam } from '../core/team'
 
 const gfxMap = new Map<string, PIXI.Container>()
 let tongueContainer: PIXI.Container | null = null
@@ -114,17 +115,24 @@ export function syncRender(world: World, vp: Viewport, cam: Camera, particles: P
 
   // Determine active frog position for camera focus
   const ts = world.turnState
-  const activePlayerId = ts.t === 'PlayerTurn' ? ts.playerId
-    : ts.t === 'Retreat' ? ts.playerId
-    : ts.t === 'DeathQueue' ? ts.playerId
+  const activeTeamId = ts.t === 'PlayerTurn' ? ts.teamId
+    : ts.t === 'Retreat' ? ts.teamId
+    : ts.t === 'DeathQueue' ? ts.teamId
     : null
   let focusPos: {x:number,y:number} | undefined
+
+  // Compute active frog once, outside the loop
+  let activeFrog: { id: string } | null = null
+  if (activeTeamId) {
+    const team = world.teams.get(activeTeamId)
+    if (team) activeFrog = activeFrogForTeam(team, world.frogs)
+  }
 
   for (const [id, frog] of world.frogs) {
     if (frog.state.t === 'Dead') continue
     const pos = world.rapier.getRigidBody(frog.rapierBodyHandle).translation()
     track.push(pos)
-    if (frog.playerId === activePlayerId && !focusPos) focusPos = pos
+    if (activeFrog && frog.id === activeFrog.id && !focusPos) focusPos = pos
     let g = gfxMap.get(id)
     if (!g) { g = new PIXI.Container(); vp.layers[4].addChild(g); gfxMap.set(id, g) }
     g.x = pos.x; g.y = pos.y
