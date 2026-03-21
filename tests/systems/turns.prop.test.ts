@@ -372,7 +372,7 @@ describe('turn state machine — stateful model (fc.commands)', () => {
           fc.integer({ min: 0, max: 9 }).map(i => new DisconnectTeamCmd(i)),
           fc.integer({ min: 0, max: 9 }).map(i => new ReconnectTeamCmd(i)),
         ],
-        { maxCommands: 200 },
+        { maxCommands: 2000 },
       ),
       (teamCount, cmds) => {
         const sut = stubWorld(teamCount, 1, {

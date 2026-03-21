@@ -2,10 +2,10 @@
  * Physics integration property tests — runs actual Rapier2D physics.
  *
  * These tests exercise the full movement → physics → turn pipeline with a
- * real physics world (no mocks). numRuns is capped at 1000 per test because
- * each run steps the physics engine up to 200 ticks; 10k × 200 ticks would
- * take several minutes. 1000 runs still gives thorough coverage of the input
- * space while staying well within CI time budgets.
+ * real physics world (no mocks). numRuns is capped at 4000 per test with up
+ * to 1000 ticks per run; this targets a ~5-minute wall-clock budget and
+ * explores physics state deep into game sequences (turn transitions, retreat,
+ * death) rather than just the first 200 ticks.
  *
  * Invariants checked:
  *   1. Stability      — positions/velocities never go NaN or Infinity
@@ -29,7 +29,10 @@ import type { InputFrame, TurnState } from '../../src/core/types'
 import { EMPTY_INPUT } from '../../src/core/types'
 import { TURN_TICKS } from '../../src/core/loop'
 
-const PHYSICS_RUNS = 1000
+const PHYSICS_RUNS = 4000
+// Determinism test runs two full worlds simultaneously — half the budget keeps it under the
+// ~50s vitest worker IPC timeout that fires per-test (not per-file).
+const DET_RUNS = 2000
 
 describe('full tick cycle — physics integration property tests', () => {
   beforeAll(async () => {
@@ -89,7 +92,7 @@ describe('full tick cycle — physics integration property tests', () => {
 
   it('frog positions/velocities never become NaN or Infinity under arbitrary inputs', () => {
     fc.assert(fc.property(
-      fc.integer({ min: 1, max: 200 }),
+      fc.integer({ min: 1, max: 1000 }),
       fc.array(arbInput(), { minLength: 1, maxLength: 200 }),
       (ticks, inputSeq) => {
         const world = makePhysicsWorld(2, 1)
@@ -145,7 +148,7 @@ describe('full tick cycle — physics integration property tests', () => {
 
   it('dead frogs always have hp ≤ 0 and deathQueue only contains valid frog IDs', () => {
     fc.assert(fc.property(
-      fc.integer({ min: 1, max: 200 }),
+      fc.integer({ min: 1, max: 1000 }),
       (ticks) => {
         const world = makePhysicsWorld(2, 1)
         const emptyInputs = new Map<string, InputFrame>()
@@ -169,7 +172,7 @@ describe('full tick cycle — physics integration property tests', () => {
   it('same seed + same inputs produce identical world state after N ticks', () => {
     fc.assert(fc.property(
       fc.nat({ max: 999_999 }),
-      fc.integer({ min: 1, max: 200 }),
+      fc.integer({ min: 1, max: 1000 }),
       fc.array(arbInput(), { minLength: 1, maxLength: 200 }),
       (seed, ticks, inputSeq) => {
         const worldA = makePhysicsWorld(2, 1, seed)
@@ -201,6 +204,6 @@ describe('full tick cycle — physics integration property tests', () => {
           }
         }
       },
-    ), { numRuns: PHYSICS_RUNS })
+    ), { numRuns: DET_RUNS })
   })
 })

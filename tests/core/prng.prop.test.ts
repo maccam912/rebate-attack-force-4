@@ -11,7 +11,7 @@ describe('prng — property tests', () => {
         const a = makePrng(seed), b = makePrng(seed)
         for (let i = 0; i < len; i++) expect(a()).toBe(b())
       },
-    ), { numRuns: 2000 })
+    ), { numRuns: 4000 })
   })
 
   it('output always in [0, 1)', () => {
@@ -22,7 +22,7 @@ describe('prng — property tests', () => {
         expect(v).toBeGreaterThanOrEqual(0)
         expect(v).toBeLessThan(1)
       }
-    }), { numRuns: 2000 })
+    }), { numRuns: 4000 })
   })
 
   it('getState/setState faithfully checkpoints the sequence', () => {
@@ -51,7 +51,7 @@ describe('prng — property tests', () => {
           expect(v).toBeLessThan(max)
         }
       },
-    ), { numRuns: 2000 })
+    ), { numRuns: 4000 })
   })
 
   it('pick always returns an element from the array', () => {
