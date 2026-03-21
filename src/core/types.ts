@@ -1,3 +1,5 @@
+import type { TeamSyncData } from './team'
+
 // ── Primitives ───────────────────────────────────────────────────
 export type Vec2 = { x: number; y: number }
 
@@ -97,11 +99,11 @@ export type TurnPhase =
 
 export type TurnState =
   | { t: 'WaitingForInputs' }
-  | { t: 'PlayerTurn'; playerId: string; ticksRemaining: number; phase: TurnPhase }
-  | { t: 'Retreat'; playerId: string; ticksRemaining: number }
-  | { t: 'ResolvingPhysics'; playerId: string; ticksRemaining: number }
+  | { t: 'PlayerTurn'; teamId: string; ticksRemaining: number; phase: TurnPhase }
+  | { t: 'Retreat'; teamId: string; ticksRemaining: number }
+  | { t: 'ResolvingPhysics'; teamId: string; ticksRemaining: number }
   | { t: 'GameOver'; winner: string }
-  | { t: 'DeathQueue'; playerId: string; settleTicksRemaining: number; currentFrogId: string | null }
+  | { t: 'DeathQueue'; teamId: string; settleTicksRemaining: number; currentFrogId: string | null }
 
 // ── Map ──────────────────────────────────────────────────────────
 export type MapMeta = {
@@ -119,7 +121,7 @@ export type CrateSyncData = { id: string; state: CrateState; x: number; y: numbe
 export type Msg =
   | { t: 'welcome'; hostId: string; yourId: string }
   | { t: 'ready'; peerId: string; name: string }
-  | { t: 'start'; seed: number; map: string; playerOrder: string[] }
+  | { t: 'start'; seed: number; map: string; playerOrder: string[]; frogsPerTeam: number }
   | { t: 'input'; tick: number; playerId: string; frame: InputFrame }
   | { t: 'restart'; seed: number }
   | { t: 'desync'; tick: number; hash: number }
@@ -128,6 +130,13 @@ export type Msg =
   | { t: 'peerJoined'; peerId: string }
   | { t: 'peerLeft'; peerId: string }
   | { t: 'hostChanged'; hostId: string }
+  | { t: 'heartbeat' }
+  | { t: 'playerDisconnected'; peerId: string; teamId: string }
+  | { t: 'playerReconnected'; peerId: string; teamId: string }
+  | { t: 'chooseTeam'; teams: string[] }
+  | { t: 'claimTeam'; teamId: string }
+  | { t: 'rejectedFull' }
+  | { t: 'fullSync'; target?: string; tick: number; teamOrder: string[]; teams: TeamSyncData[]; frogs: FrogSyncData[]; crates: CrateSyncData[]; turnState: TurnState; prngState: number }
 
 // ── Visual Events (render-layer only, not part of deterministic sim) ─
 export type VisualEvent =
