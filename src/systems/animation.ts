@@ -14,6 +14,14 @@ export function getFrogGfx(frogId: string): FrogGfx | undefined {
 }
 
 export function updateAnimation(world: World, activeAimAngle?: number): void {
+  // Clean up GFX for frogs removed from world (death explosion vaporized them)
+  for (const [id, gfx] of frogGfxMap) {
+    if (!world.frogs.has(id)) {
+      gfx.root.destroy({ children: true })
+      frogGfxMap.delete(id)
+    }
+  }
+
   const activePlayerId =
     world.turnState.t === 'PlayerTurn' ? world.turnState.playerId
     : world.turnState.t === 'Retreat'  ? world.turnState.playerId
@@ -70,8 +78,13 @@ export function updateAnimation(world: World, activeAimAngle?: number): void {
     const jumpCharge = frog.state.t === 'ChargingJump'
       ? 1 - frog.state.ticksLeft / 60
       : undefined
+    // Pass weapon only for the active frog during WeaponSelected phase
+    let activeWeapon = frog.weapon
+    if (frog.playerId !== activePlayerId) activeWeapon = null
+    if (world.turnState.t === 'PlayerTurn' && world.turnState.phase.t !== 'WeaponSelected') activeWeapon = null
+
     updateFrogGfx(gfx, frog.color, vel, danger, pos,
-      frog.state.t, hurtFlight, mouseDir, world.tick, jumpCharge)
+      frog.state.t, hurtFlight, mouseDir, world.tick, jumpCharge, activeWeapon)
 
     // Tongue retract visual trigger
     if (wasTongue && frog.state.t !== 'Tongue') {

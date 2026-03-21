@@ -230,6 +230,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
         ? (frogBody.translation().y * cam.zoom + vp.layers[0].parent!.y)
         : mouseY
       const angle = getMouseAimAngle(mouseX, mouseY, frogScreenX, frogScreenY)
+      lastAimAngle = angle
       const frame = captureInput(DEFAULT_KEYS, angle)
       // Include authoritative position so non-active clients snap before simulation
       if (activeFrog && frogBody && activeFrog.state.t !== 'Dead') {
@@ -325,6 +326,10 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
           case 'explosion':
             spawnExplosion(vp.layers[2], ev.pos, ev.radius)
             addTrauma(cam.shake, 0.6)
+            break
+          case 'deathExplosion':
+            spawnExplosion(vp.layers[2], ev.pos, ev.radius)
+            addTrauma(cam.shake, 0.5)
             break
           case 'shotgunBlast':
             spawnShotgunBlast(vp.layers[2], ev.pos, ev.pellets, particlePool)
