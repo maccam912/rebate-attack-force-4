@@ -43,15 +43,6 @@ async function main() {
 }
 
 async function startGame(playerOrder: string[], seed: number, online: boolean, roomState?: RoomState, frogsPerTeam = 1, fullSync?: any) {
-  // Capture console.log so messages appear in the on-screen debug panel
-  const dbgLog: string[] = []
-  const _origLog = console.log
-  console.log = (...args: unknown[]) => {
-    _origLog.apply(console, args)
-    const line = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')
-    dbgLog.push(line)
-    if (dbgLog.length > 6) dbgLog.shift()
-  }
 
   const canvas = document.getElementById('canvas') as HTMLCanvasElement
   const app = await createPixiApp(canvas)
@@ -213,7 +204,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
 
   // Lockstep buffer for networked mode
   const lockstepBuf = online ? createLockstepBuffer(playerOrder) : null
-  const myPlayerId = online && roomState ? roomState.myId ?? playerOrder[0] : playerOrder[0]
+  let myPlayerId = online && roomState ? roomState.myId ?? playerOrder[0] : playerOrder[0]
 
   // Sync status updated by incoming hashCheck messages
   let syncOk: boolean | null = null
@@ -437,6 +428,12 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
           }
         }
 
+        // If this is my own reconnection (new connection ID assigned), update myPlayerId
+        // so input frames continue to be submitted under the correct ID that playerOrder now holds.
+        if (oldConnId === myPlayerId && oldConnId !== peerId) {
+          myPlayerId = peerId
+        }
+
         // If I'm the host, send fullSync to the reconnected player
         if (roomState && roomState.myId === roomState.hostId) {
           const syncMsg = {
@@ -529,14 +526,7 @@ async function startGame(playerOrder: string[], seed: number, online: boolean, r
 
       updateHud(hud, world.turnState, sw, sh, activeFrog?.state.t, playerInfos)
 
-      // Build debug panel content
-      const dbgLines: string[] = []
-      dbgLines.push(`tick:${world.tick} ${online ? (roomState?.myId === roomState?.hostId ? 'host' : 'client') : 'local'}`)
-      for (const frog of world.frogs.values()) {
-        dbgLines.push(`${frog.id}: ${frog.state.t} ${Math.round(frog.hp)}hp`)
-      }
-      if (dbgLog.length) dbgLines.push(...dbgLog)
-      updateDebugPanel(hud, dbgLines, syncOk, sw)
+      updateDebugPanel(hud, [], syncOk, sw)
     },
   })
 }
