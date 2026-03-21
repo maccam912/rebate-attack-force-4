@@ -149,6 +149,7 @@ If the active team disconnects **during** their turn (mid `PlayerTurn` or `Retre
 2. Any active tongue is released, any pending weapon charge is cancelled.
 3. Physics resolves normally, then `advanceTurn` moves to the next connected team.
 4. This is detected by the heartbeat timeout or `onClose` — whichever fires first.
+5. **Deterministic injection**: To keep lockstep consistent, disconnects must not be applied on receipt of the broadcast (clients may be at different ticks). Instead, the host injects a synthetic `{ forfeitTeam: teamId }` input frame at a specific tick, broadcast to all clients. All clients apply the mid-turn abort at the same simulation tick.
 
 ### Lockstep buffer mapping
 
@@ -225,6 +226,8 @@ All new messages use the existing `t:`-discriminated pattern:
 | { t: 'start', seed: number, map: string, playerOrder: string[], frogsPerTeam: number }
 | { t: 'fullSync', tick: number, teamOrder: string[], teams: Team[], frogs: Frog[], crates: Crate[], projectiles: Projectile[], dynamites: Dynamite[], turnState: TurnState, prngState: number }
 ```
+
+**Note:** Wire-format types in `fullSync` exclude non-serializable runtime fields (`rapierBodyHandle`, physics references). The receiving client reconstructs physics bodies from position/velocity data.
 
 ## 9. Semantic Change: `frog.playerId`
 
