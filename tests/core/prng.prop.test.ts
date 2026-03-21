@@ -64,4 +64,30 @@ describe('prng — property tests', () => {
       },
     ))
   })
+
+  it('randInt(rng, n, n) always returns n (empty range edge case)', () => {
+    fc.assert(fc.property(
+      fc.nat(),
+      fc.integer({ min: -1000, max: 1000 }),
+      (seed, n) => {
+        const rng = makePrng(seed)
+        expect(randInt(rng, n, n)).toBe(n)
+      },
+    ))
+  })
+
+  it('randInt never returns a value equal to max (exclusive upper bound)', () => {
+    fc.assert(fc.property(
+      fc.nat(),
+      fc.integer({ min: -100, max: 100 }),
+      fc.integer({ min: 1, max: 200 }),
+      (seed, min, span) => {
+        const max = min + span
+        const rng = makePrng(seed)
+        for (let i = 0; i < 100; i++) {
+          expect(randInt(rng, min, max)).toBeLessThan(max)
+        }
+      },
+    ))
+  })
 })

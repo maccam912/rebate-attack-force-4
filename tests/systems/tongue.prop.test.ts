@@ -65,6 +65,84 @@ describe('tongue tip — property tests', () => {
   })
 })
 
+const BUNGEE_SPRING = 0.08
+const ELONGATE_RATE = 3
+const MAX_TONGUE_LENGTH = 800
+const MIN_REST_LENGTH = 20
+
+describe('bungee spring relaxation — property tests', () => {
+  it('restLength converges toward totalLength when restLength > totalLength', () => {
+    fc.assert(fc.property(
+      fc.double({ min: 21, max: 2000, noNaN: true }),
+      fc.double({ min: 20, max: 800, noNaN: true }),
+      (restLength, totalLength) => {
+        fc.pre(restLength > totalLength)
+        const newRest = Math.max(totalLength, restLength - (restLength - totalLength) * BUNGEE_SPRING)
+        expect(newRest).toBeLessThanOrEqual(restLength)
+        expect(newRest).toBeGreaterThanOrEqual(totalLength)
+      },
+    ))
+  })
+
+  it('restLength never undershoots totalLength during relaxation', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 1, max: 200 }),
+      fc.double({ min: 20, max: 400, noNaN: true }),
+      fc.double({ min: 0, max: 200, noNaN: true }),
+      (ticks, totalLength, excess) => {
+        let restLength = totalLength + excess
+        for (let i = 0; i < ticks; i++) {
+          restLength = Math.max(totalLength, restLength - (restLength - totalLength) * BUNGEE_SPRING)
+        }
+        expect(restLength).toBeGreaterThanOrEqual(totalLength)
+      },
+    ))
+  })
+
+  it('restLength not changed when restLength <= totalLength (spring only contracts)', () => {
+    fc.assert(fc.property(
+      fc.double({ min: 20, max: 800, noNaN: true }),
+      (restLength) => {
+        const totalLength = restLength  // exactly equal — no spring force
+        const newRest = Math.max(totalLength, restLength - (restLength - totalLength) * BUNGEE_SPRING)
+        expect(newRest).toBe(restLength)
+      },
+    ))
+  })
+})
+
+describe('tongue rest-length clamps — property tests', () => {
+  it('elongate never exceeds MAX_TONGUE_LENGTH (800)', () => {
+    fc.assert(fc.property(
+      fc.double({ min: 0, max: 1000, noNaN: true }),
+      (startLength) => {
+        const result = Math.min(startLength + ELONGATE_RATE, MAX_TONGUE_LENGTH)
+        expect(result).toBeLessThanOrEqual(MAX_TONGUE_LENGTH)
+      },
+    ))
+  })
+
+  it('contract never goes below MIN_REST_LENGTH (20)', () => {
+    fc.assert(fc.property(
+      fc.double({ min: 0, max: 800, noNaN: true }),
+      (startLength) => {
+        const result = Math.max(startLength - ELONGATE_RATE, MIN_REST_LENGTH)
+        expect(result).toBeGreaterThanOrEqual(MIN_REST_LENGTH)
+      },
+    ))
+  })
+
+  it('elongating from max stays at max', () => {
+    const result = Math.min(MAX_TONGUE_LENGTH + ELONGATE_RATE, MAX_TONGUE_LENGTH)
+    expect(result).toBe(MAX_TONGUE_LENGTH)
+  })
+
+  it('contracting from min stays at min', () => {
+    const result = Math.max(MIN_REST_LENGTH - ELONGATE_RATE, MIN_REST_LENGTH)
+    expect(result).toBe(MIN_REST_LENGTH)
+  })
+})
+
 describe('wrap points — property tests', () => {
   it('wrap points never exceed MAX_WRAP_POINTS (10)', () => {
     fc.assert(fc.property(

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import * as fc from 'fast-check'
 import {
-  startTeamTurn, tickTurns, advanceTurn, runTurnSystem,
+  startTeamTurn, tickTurns, advanceTurn, runTurnSystem, applyTurnInputs,
 } from '../../src/systems/turns'
 import { createTeam, livingFrogCount } from '../../src/core/team'
 import type { TurnState, Frog } from '../../src/core/types'
@@ -190,6 +190,58 @@ describe('turn state machine — property tests', () => {
         runTurnSystem(world, new Map())
         expect(world.activeFrogDamaged).toBe(false)
         expect(world.turnState.t).toBe('ResolvingPhysics')
+      },
+    ))
+  })
+})
+
+describe('charge frame cap — property tests', () => {
+  function makeChargeWorld(chargeFrames: number) {
+    const world = stubWorld(1, 1, {
+      t: 'PlayerTurn', teamId: 'team-0', ticksRemaining: TURN_TICKS,
+      phase: { t: 'WeaponSelected', weapon: 'bazooka', chargeFrames },
+    })
+    world.teams.get('team-0')!.connectionId = 'conn-0'
+    return world
+  }
+
+  it('chargeFrames never exceeds 120 regardless of inputs', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 0, max: 200 }),
+      fc.integer({ min: 1, max: 300 }),
+      (startCharge, holdTicks) => {
+        const world = makeChargeWorld(startCharge)
+        const inputs = new Map([['conn-0', { ...{ mouseDown: false, jump: true, left: false, right: false, elongate: false, contract: false, aimAngle: 0, forfeit: false } }]])
+        for (let i = 0; i < holdTicks; i++) applyTurnInputs(world, inputs)
+        const phase = (world.turnState as any).phase
+        if (phase.t === 'WeaponSelected') expect(phase.chargeFrames).toBeLessThanOrEqual(120)
+      },
+    ))
+  })
+
+  it('chargeFrames accumulates normally below 120', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 1, max: 100 }),
+      (ticks) => {
+        const world = makeChargeWorld(0)
+        const inputs = new Map([['conn-0', { mouseDown: false, jump: true, left: false, right: false, elongate: false, contract: false, aimAngle: 0, forfeit: false }]])
+        for (let i = 0; i < ticks; i++) applyTurnInputs(world, inputs)
+        const phase = (world.turnState as any).phase
+        if (phase.t === 'WeaponSelected') expect(phase.chargeFrames).toBe(Math.min(ticks, 120))
+      },
+    ))
+  })
+
+  it('not holding jump does not increase chargeFrames', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 0, max: 119 }),
+      fc.integer({ min: 1, max: 50 }),
+      (startCharge, ticks) => {
+        const world = makeChargeWorld(startCharge)
+        const inputs = new Map([['conn-0', { mouseDown: false, jump: false, left: false, right: false, elongate: false, contract: false, aimAngle: 0, forfeit: false }]])
+        for (let i = 0; i < ticks; i++) applyTurnInputs(world, inputs)
+        const phase = (world.turnState as any).phase
+        if (phase.t === 'WeaponSelected') expect(phase.chargeFrames).toBe(startCharge)
       },
     ))
   })

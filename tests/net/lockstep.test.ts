@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createLockstepBuffer, addInputFrame, getInputsForTick, markPlayerDisconnected, markPlayerReconnected, swapConnectionId } from '../../src/net/lockstep'
+import { createLockstepBuffer, addInputFrame, getInputsForTick, markPlayerDisconnected, markPlayerReconnected, swapConnectionId, pruneOldTicks } from '../../src/net/lockstep'
 import type { InputFrame } from '../../src/core/types'
 import { EMPTY_INPUT } from '../../src/core/types'
 
@@ -83,6 +83,75 @@ describe('swapConnectionId', () => {
     addInputFrame(buf, 'p1', 0, frame())
     expect(getInputsForTick(buf, 0)).toBeNull()  // needs p2-new
     addInputFrame(buf, 'p2-new', 0, frame())
+    expect(getInputsForTick(buf, 0)).not.toBeNull()
+  })
+})
+
+describe('pruneOldTicks', () => {
+  it('removes all ticks strictly before the given tick', () => {
+    const buf = createLockstepBuffer(['p1'])
+    addInputFrame(buf, 'p1', 0, frame())
+    addInputFrame(buf, 'p1', 1, frame())
+    addInputFrame(buf, 'p1', 2, frame())
+    pruneOldTicks(buf, 2)
+    expect(buf.buffer.has(0)).toBe(false)
+    expect(buf.buffer.has(1)).toBe(false)
+    expect(buf.buffer.has(2)).toBe(true)
+  })
+
+  it('preserves ticks at and after beforeTick', () => {
+    const buf = createLockstepBuffer(['p1'])
+    for (let t = 0; t < 10; t++) addInputFrame(buf, 'p1', t, frame())
+    pruneOldTicks(buf, 5)
+    for (let t = 5; t < 10; t++) expect(buf.buffer.has(t)).toBe(true)
+  })
+
+  it('pruning beyond current tick removes all entries', () => {
+    const buf = createLockstepBuffer(['p1'])
+    addInputFrame(buf, 'p1', 3, frame())
+    pruneOldTicks(buf, 10)
+    expect(buf.buffer.size).toBe(0)
+  })
+
+  it('pruning an empty buffer is a no-op', () => {
+    const buf = createLockstepBuffer(['p1', 'p2'])
+    expect(() => pruneOldTicks(buf, 100)).not.toThrow()
+    expect(buf.buffer.size).toBe(0)
+  })
+
+  it('inputs at survived ticks are still retrievable', () => {
+    const buf = createLockstepBuffer(['p1'])
+    addInputFrame(buf, 'p1', 7, frame(true))
+    pruneOldTicks(buf, 5)
+    const result = getInputsForTick(buf, 7)
+    expect(result).not.toBeNull()
+    expect(result!.get('p1')!.mouseDown).toBe(true)
+  })
+})
+
+describe('reconnect with new connection ID — regression for permanent stall', () => {
+  // Bug: after swapConnectionId, submitting frames under the OLD id never satisfies
+  // the requirement for the NEW id, causing a permanent lockstep stall.
+  // Fix: caller must update its local "myPlayerId" to the new id on reconnect.
+  it('stalls permanently if caller keeps submitting under the old id', () => {
+    const buf = createLockstepBuffer(['p1', 'p2'])
+    markPlayerDisconnected(buf, 'p2')
+    swapConnectionId(buf, 'p2', 'p2-new')
+
+    // Simulates a buggy caller that forgot to update myPlayerId:
+    addInputFrame(buf, 'p1', 0, frame())
+    addInputFrame(buf, 'p2', 0, frame())   // old id — no one requires this
+    expect(getInputsForTick(buf, 0)).toBeNull()  // stalled
+  })
+
+  it('unblocks once the caller submits under the new id', () => {
+    const buf = createLockstepBuffer(['p1', 'p2'])
+    markPlayerDisconnected(buf, 'p2')
+    swapConnectionId(buf, 'p2', 'p2-new')
+
+    // Simulates the fixed caller that updated myPlayerId = peerId on reconnect:
+    addInputFrame(buf, 'p1', 0, frame())
+    addInputFrame(buf, 'p2-new', 0, frame())  // new id — satisfies requirement
     expect(getInputsForTick(buf, 0)).not.toBeNull()
   })
 })

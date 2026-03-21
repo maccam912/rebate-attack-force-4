@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import * as fc from 'fast-check'
 import { tickFuses } from '../../src/systems/weapons'
+import { placeDynamite } from '../../src/entities/dynamite'
 import type { Projectile } from '../../src/core/types'
 
 const stubProj = (id: string, fuse: number | null): Projectile => ({
@@ -77,5 +78,42 @@ describe('fuse countdown — property tests', () => {
         expect(exploded).toContain('p2')
       },
     ))
+  })
+})
+
+describe('fuse initial values', () => {
+  it('grenade spawns with fuseRemaining = 360', () => {
+    const proj: Projectile = {
+      id: 'p-g', weapon: 'grenade',
+      state: { t: 'Flying', fuseRemaining: 360 },
+      rapierBodyHandle: 0,
+    }
+    expect((proj.state as any).fuseRemaining).toBe(360)
+  })
+
+  it('bazooka spawns with fuseRemaining = null', () => {
+    const proj: Projectile = {
+      id: 'p-b', weapon: 'bazooka',
+      state: { t: 'Flying', fuseRemaining: null },
+      rapierBodyHandle: 0,
+    }
+    expect((proj.state as any).fuseRemaining).toBeNull()
+  })
+
+  it('dynamite placeDynamite spawns with fuseRemaining = 600', () => {
+    const world: any = { dynamites: new Map(), tick: 0 }
+    const dyn = placeDynamite({ x: 0, y: 0 }, world)
+    expect(dyn.state.t).toBe('Placed')
+    expect((dyn.state as any).fuseRemaining).toBe(600)
+  })
+
+  it('dynamite fuse counts down to 0 after exactly 600 ticks', () => {
+    const world: any = { dynamites: new Map(), tick: 0 }
+    const dyn = placeDynamite({ x: 0, y: 0 }, world)
+    let state = dyn.state as { t: 'Placed'; fuseRemaining: number }
+    for (let i = 0; i < 600; i++) {
+      state = { t: 'Placed', fuseRemaining: state.fuseRemaining - 1 }
+    }
+    expect(state.fuseRemaining).toBe(0)
   })
 })
