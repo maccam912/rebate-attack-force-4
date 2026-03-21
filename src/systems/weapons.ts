@@ -103,11 +103,30 @@ function fireWeapon(frog: Frog, weapon: WeaponType, input: InputFrame, chargeFra
       const dir = { x: deterministicCos(angle), y: deterministicSin(angle) }
       for (const other of world.frogs.values()) {
         if (other.id === frog.id || other.state.t === 'Dead') continue
-        const op = world.rapier.getRigidBody(other.rapierBodyHandle).translation()
+        const otherBody = world.rapier.getRigidBody(other.rapierBodyHandle)
+        const op = otherBody.translation()
         const dist = deterministicHypot(op.x - pos.x, op.y - pos.y)
         if (dist < 40) {
-          world.rapier.getRigidBody(other.rapierBodyHandle)
-            .applyImpulse({ x: dir.x * BLAST_FORCE * 3 * strength, y: dir.y * BLAST_FORCE * 3 * strength }, true)
+          otherBody.applyImpulse(
+            { x: dir.x * BLAST_FORCE * 6 * strength, y: dir.y * BLAST_FORCE * 6 * strength },
+            true,
+          )
+          const damage = 15 * strength
+          other.hp -= damage
+          world.visualEvents.push({ t: 'damage', pos: { x: op.x, y: op.y }, amount: damage })
+
+          // Check if this is the active turn player taking damage
+          const ts = world.turnState
+          if ((ts.t === 'PlayerTurn' || ts.t === 'Retreat') && other.playerId === ts.playerId) {
+            world.activeFrogDamaged = true
+          }
+
+          if (other.hp <= 0) {
+            transitionPawn(other, 'hpZero')
+            world.deathQueue.push(other.id)
+          } else {
+            transitionPawn(other, 'blasted')
+          }
         }
       }
       world.visualEvents.push({ t: 'golfSwing', pos: { ...pos }, angle, strength })
