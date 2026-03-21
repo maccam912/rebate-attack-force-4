@@ -1,5 +1,6 @@
 import type { Frog, Crate, Projectile, Dynamite } from '../core/types'
 import type { World } from '../core/world'
+import { activeFrogForTeam } from '../core/team'
 import { collectCrate } from '../entities/crate'
 
 type CollisionEvent = { handle1: number; handle2: number; started: boolean }
@@ -72,9 +73,14 @@ export function processCollisionEvents(
 
 export function handleCollisions(world: World): void {
   const ts = world.turnState
-  const activeFrogId = ts.t === 'PlayerTurn' || ts.t === 'Retreat'
-    ? ([...world.frogs.values()].find(f => f.playerId === (ts as any).playerId)?.id ?? null)
-    : null
+  let activeFrogId: string | null = null
+  if (ts.t === 'PlayerTurn' || ts.t === 'Retreat') {
+    const team = world.teams.get(ts.teamId)
+    if (team) {
+      const frog = activeFrogForTeam(team, world.frogs)
+      activeFrogId = frog?.id ?? null
+    }
+  }
 
   const turnPhase: CollisionContext['turnPhase'] =
     ts.t === 'PlayerTurn'
