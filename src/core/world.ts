@@ -1,14 +1,16 @@
 import RAPIER from '@dimforge/rapier2d-compat'
 import type { Frog, Crate, Projectile, Dynamite, TurnState, VisualEvent } from './types'
+import type { Team } from './team'
 
 export type World = {
   frogs: Map<string, Frog>
   crates: Map<string, Crate>
   projectiles: Map<string, Projectile>
   dynamites: Map<string, Dynamite>
+  teams: Map<string, Team>
   rapier: RAPIER.World
   eventQueue: RAPIER.EventQueue
-  playerOrder: string[]
+  teamOrder: string[]
   prng: () => number
   tick: number
   turnState: TurnState
@@ -24,18 +26,19 @@ export async function initRapier(): Promise<void> {
   await RAPIER.init()
 }
 
-export function createWorld(gravity: number, playerOrder: string[], prng: () => number, mapW = 0, mapH = 0): World {
+export function createWorld(gravity: number, teamOrder: string[], prng: () => number, mapW = 0, mapH = 0): World {
   const rapier = new RAPIER.World({ x: 0, y: gravity })
-  rapier.timestep = 1 / 120  // match PHYSICS_HZ so each step = 1/120s
+  rapier.timestep = 1 / 120
   const eventQueue = new RAPIER.EventQueue(true)
   return {
     frogs: new Map(),
     crates: new Map(),
     projectiles: new Map(),
     dynamites: new Map(),
+    teams: new Map(),
     rapier,
     eventQueue,
-    playerOrder,
+    teamOrder,
     prng,
     tick: 0,
     turnState: { t: 'WaitingForInputs' },
