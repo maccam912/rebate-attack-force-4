@@ -71,7 +71,7 @@ The death queue lives on `World` as the single source of truth. The `DeathQueue`
 
 ```typescript
 // Added to TurnState union:
-{ t: 'DeathQueue'; settleTicksRemaining: number; currentFrogId: string | null }
+{ t: 'DeathQueue'; playerId: string; settleTicksRemaining: number; currentFrogId: string | null }
 ```
 
 Note: no `queue` field here. The queue is `world.deathQueue`.
